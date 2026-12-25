@@ -33,3 +33,23 @@ gradle --no-daemon testDebugUnitTest assembleDebug
 Output APK: `app/build/outputs/apk/debug/app-debug.apk`
 
 GitHub Actions automatically runs unit tests and uploads **`SwiftFiles-debug-apk`** as a downloadable artifact.
+
+## Seamless In-Place APK Updates (Persistent Signing)
+By default, GitHub Actions generates a new debug key per run, which causes Android to show **"App not installed"** when installing over an older build. To enable direct in-place updates:
+
+1. Generate a private keystore locally (back it up safely — never commit it to Git):
+   ```bash
+   keytool -genkeypair -v -keystore swiftfiles-signing.jks \
+     -alias swiftfiles -keyalg RSA -keysize 2048 -validity 10000
+   ```
+2. Base64-encode the keystore:
+   ```bash
+   base64 -w 0 swiftfiles-signing.jks
+   ```
+   *(macOS: `base64 -i swiftfiles-signing.jks | tr -d '\n'`, Windows PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("swiftfiles-signing.jks"))`)*
+3. Add these **Repository secrets** in GitHub (**Settings → Secrets and variables → Actions → New repository secret**):
+   - `ANDROID_KEYSTORE_BASE64` — Base64 output from step 2
+   - `ANDROID_KEYSTORE_PASSWORD` — keystore password
+   - `ANDROID_KEY_ALIAS` — key alias (e.g. `swiftfiles`)
+   - `ANDROID_KEY_PASSWORD` — key password *(optional if same as keystore password)*
+4. Uninstall any old randomly signed build **one last time**, install the new signed APK, and all future builds will update cleanly in place while keeping your favorites, settings, themes, and SAF permissions.

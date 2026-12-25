@@ -21,14 +21,41 @@ android {
         }
     }
 
+    def signingKeystorePath = System.getenv('ANDROID_KEYSTORE_PATH')
+    def signingStorePass = System.getenv('ANDROID_KEYSTORE_PASSWORD')
+    def signingKeyAlias = System.getenv('ANDROID_KEY_ALIAS')
+    def signingKeyPass = System.getenv('ANDROID_KEY_PASSWORD') ?: signingStorePass
+    def hasPersistentSigning = signingKeystorePath &&
+            file(signingKeystorePath).exists() &&
+            signingStorePass &&
+            signingKeyAlias &&
+            signingKeyPass
+
+    signingConfigs {
+        if (hasPersistentSigning) {
+            persistent {
+                storeFile file(signingKeystorePath)
+                storePassword signingStorePass
+                keyAlias signingKeyAlias
+                keyPassword signingKeyPass
+            }
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (hasPersistentSigning) {
+                signingConfig signingConfigs.persistent
+            }
         }
         debug {
             minifyEnabled false
+            if (hasPersistentSigning) {
+                signingConfig signingConfigs.persistent
+            }
         }
     }
 
