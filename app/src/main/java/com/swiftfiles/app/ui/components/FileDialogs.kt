@@ -12,7 +12,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
@@ -23,14 +28,18 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.DriveFileRenameOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material.icons.rounded.Unarchive
+import androidx.compose.ui.graphics.Color
+import com.swiftfiles.app.data.FolderStyle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -238,6 +247,8 @@ fun FileActionsSheet(
     onOpen: () -> Unit,
     onOpenExternal: () -> Unit,
     onToggleFavorite: () -> Unit,
+    onCustomizeFolder: (() -> Unit)? = null,
+    onEditImage: (() -> Unit)? = null,
     onCopy: () -> Unit,
     onMove: () -> Unit,
     onRename: () -> Unit,
@@ -275,6 +286,12 @@ fun FileActionsSheet(
             SheetActionItem(Icons.Rounded.OpenInNew, if (item.isDirectory) "Open folder" else "Open", onOpen)
             if (!item.isDirectory && !item.isSaf) {
                 SheetActionItem(Icons.Rounded.OpenInNew, "Open with another app", onOpenExternal)
+            }
+            if (item.isImage && !item.isSaf && onEditImage != null) {
+                SheetActionItem(Icons.Rounded.Edit, "Compress / resize / crop image", onEditImage)
+            }
+            if (item.isDirectory && !item.isSaf && onCustomizeFolder != null) {
+                SheetActionItem(Icons.Rounded.Palette, "Folder color & icon", onCustomizeFolder)
             }
             if (!item.isSaf) {
                 SheetActionItem(
@@ -454,6 +471,108 @@ fun ZipPreviewDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Close") }
+        }
+    )
+}
+
+@Composable
+fun FolderStylePickerDialog(
+    folderName: String,
+    initialStyle: FolderStyle,
+    onApply: (FolderStyle) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var colorKey by remember(initialStyle) { mutableStateOf(initialStyle.colorKey) }
+    var iconKey by remember(initialStyle) { mutableStateOf(initialStyle.iconKey) }
+    val previewColor = folderColorForKey(colorKey, MaterialTheme.colorScheme.primary)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(previewColor.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(folderIconForKey(iconKey), contentDescription = null, tint = previewColor)
+                }
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text("Folder Style", style = MaterialTheme.typography.titleMedium)
+                    Text(folderName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text("Color", style = MaterialTheme.typography.labelLarge)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(folderColorKeys) { key ->
+                        val swatch = folderColorForKey(key, MaterialTheme.colorScheme.primary)
+                        val selected = key == colorKey
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(swatch)
+                                .border(
+                                    width = if (selected) 3.dp else 0.dp,
+                                    color = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                                    shape = CircleShape
+                                )
+                                .clickable { colorKey = key },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (selected) {
+                                Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+                Text("Icon", style = MaterialTheme.typography.labelLarge)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(folderIconKeys) { key ->
+                        val selected = key == iconKey
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    if (selected) previewColor.copy(alpha = 0.2f)
+                                    else MaterialTheme.colorScheme.surfaceContainerHigh
+                                )
+                                .border(
+                                    width = if (selected) 1.5.dp else 0.dp,
+                                    color = if (selected) previewColor else Color.Transparent,
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                                .clickable { iconKey = key },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                folderIconForKey(key),
+                                contentDescription = key,
+                                tint = if (selected) previewColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onApply(FolderStyle(colorKey = colorKey, iconKey = iconKey)) }) {
+                Text("Apply")
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = { onApply(FolderStyle()) }) { Text("Reset") }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
         }
     )
 }

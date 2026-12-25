@@ -146,4 +146,10 @@ class CoreUtilitiesTest {
         assertEquals(2, groups[0].files.size)
         assertEquals("identical payload content 12345".length.toLong(), groups[0].wastedBytes)
     }
+
+    @Test
+    fun pdfPageRangeParserHandlesRangesAndDuplicates() {
+        assertEquals(listOf(1, 2, 3, 5, 7, 8), com.swiftfiles.app.data.PdfTools.parsePageRanges("1-3, 5, 7-8, 2"))
+        assertTrue(com.swiftfiles.app.data.PdfTools.parsePageRanges("abc, -2, 0").isEmpty())
+    }
 }

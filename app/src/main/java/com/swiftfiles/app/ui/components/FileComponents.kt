@@ -38,16 +38,23 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Work
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -95,8 +102,38 @@ fun categoryIcon(category: FileCategory): ImageVector = when (category) {
     else -> Icons.Rounded.InsertDriveFile
 }
 
+fun folderColorForKey(key: String, fallback: Color): Color = when (key) {
+    "sky" -> Color(0xFF38BDF8)
+    "indigo" -> Color(0xFF818CF8)
+    "violet" -> Color(0xFFC084FC)
+    "rose" -> Color(0xFFFB7185)
+    "amber" -> Color(0xFFFBBF24)
+    "emerald" -> Color(0xFF34D399)
+    "teal" -> Color(0xFF2DD4BF)
+    "slate" -> Color(0xFF94A3B8)
+    else -> fallback
+}
+
+fun folderIconForKey(key: String): ImageVector = when (key) {
+    "work" -> Icons.Rounded.Work
+    "school" -> Icons.Rounded.School
+    "music" -> Icons.Rounded.MusicNote
+    "photos" -> Icons.Rounded.Image
+    "movies" -> Icons.Rounded.Movie
+    "code" -> Icons.Rounded.Code
+    "star" -> Icons.Rounded.Star
+    "heart" -> Icons.Rounded.Favorite
+    "games" -> Icons.Rounded.SportsEsports
+    "bills" -> Icons.Rounded.ReceiptLong
+    "downloads" -> Icons.Rounded.Download
+    else -> Icons.Rounded.Folder
+}
+
+val folderColorKeys = listOf("default", "sky", "indigo", "violet", "rose", "amber", "emerald", "teal", "slate")
+val folderIconKeys = listOf("folder", "work", "school", "photos", "music", "movies", "code", "bills", "games", "star", "heart", "downloads")
+
 fun fileIcon(item: FileItem): ImageVector = when {
-    item.isDirectory -> Icons.Rounded.Folder
+    item.isDirectory -> folderIconForKey(item.folderStyle?.iconKey ?: "folder")
     item.isPdf -> Icons.Rounded.PictureAsPdf
     item.isApk -> Icons.Rounded.Android
     item.isArchive -> Icons.Rounded.FolderZip
@@ -111,7 +148,7 @@ fun fileIcon(item: FileItem): ImageVector = when {
 fun fileTint(item: FileItem): Color {
     val cats = LocalCategoryColors.current
     return when {
-        item.isDirectory -> cats.folder
+        item.isDirectory -> folderColorForKey(item.folderStyle?.colorKey ?: "default", cats.folder)
         item.isPdf -> Color(0xFFEF4444)
         else -> cats.forCategory(item.category)
     }

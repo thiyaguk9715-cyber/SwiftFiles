@@ -12,10 +12,18 @@ import androidx.lifecycle.viewModelScope
 import com.swiftfiles.app.data.ApkMetadata
 import com.swiftfiles.app.data.AppThemeMode
 import com.swiftfiles.app.data.DuplicateFinder
+import com.swiftfiles.app.data.ApkExtractor
+import com.swiftfiles.app.data.CleanerScanResult
 import com.swiftfiles.app.data.DuplicateGroup
 import com.swiftfiles.app.data.FileCategory
 import com.swiftfiles.app.data.FileItem
 import com.swiftfiles.app.data.FileOps
+import com.swiftfiles.app.data.FolderStyle
+import com.swiftfiles.app.data.ImageOutputFormat
+import com.swiftfiles.app.data.ImageTools
+import com.swiftfiles.app.data.InstalledAppItem
+import com.swiftfiles.app.data.JunkCleaner
+import com.swiftfiles.app.data.PdfTools
 import com.swiftfiles.app.data.PrefsStore
 import com.swiftfiles.app.data.SortField
 import com.swiftfiles.app.data.StorageAnalyzer
@@ -52,6 +60,10 @@ sealed interface AppRoute {
     data object Analyzer : AppRoute
     data object LargeFiles : AppRoute
     data object Duplicates : AppRoute
+    data object PdfTools : AppRoute
+    data class ImageToolsView(val initialItem: FileItem? = null) : AppRoute
+    data object ApkExtractor : AppRoute
+    data object Cleaner : AppRoute
     data object Trash : AppRoute
     data object Settings : AppRoute
     data class ImageViewer(val items: List<FileItem>, val initialIndex: Int) : AppRoute
@@ -103,6 +115,16 @@ data class UiState(
     val isScanningDuplicates: Boolean = false,
     val duplicateStatus: String = "",
     val selectedDuplicatePaths: Set<String> = emptySet(),
+    val toolImages: List<FileItem> = emptyList(),
+    val toolPdfs: List<FileItem> = emptyList(),
+    val installedApps: List<InstalledAppItem> = emptyList(),
+    val loadingApps: Boolean = false,
+    val includeSystemApps: Boolean = false,
+    val cleanerResult: CleanerScanResult? = null,
+    val isScanningCleaner: Boolean = false,
+    val cleanerStatus: String = "",
+    val selectedCleanerPaths: Set<String> = emptySet(),
+    val folderStyles: Map<String, FolderStyle> = emptyMap(),
     val progress: ProgressState? = null,
     val snackbarMessage: String? = null,
     val detailsItem: FileItem? = null,
@@ -343,11 +365,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val favs = prefs.getFavorites()
                     val items = favs.mapNotNull { path ->
                         val f = File(path)
-                        if (f.exists()) FileItem.fromFile(f, favs) else null
+                        if (f.exists()) FileItem.fromFile(f, favs, prefs.getFolderStyles()) else null
                     }
                     rawBrowserItems = items
                     withContext(Dispatchers.Main) {
-                        _state.update { it.copy(browserLoading = false, favoriteItems = items) }
+                        _state.update { it.copy(browserLoading = false, favoriteItems = items, folderStyles = prefs.getFolderStyles()) }
                         applyBrowserFilters()
                     }
                 }
@@ -355,6 +377,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             AppRoute.Analyzer -> if (_state.value.storageReport == null && !_state.value.isScanningStorage) runStorageAnalysis()
             AppRoute.LargeFiles -> if (_state.value.largeFiles.isEmpty() && !_state.value.isScanningLarge) scanLargeFiles(_state.value.largeThresholdMb)
             AppRoute.Duplicates -> if (_state.value.duplicateGroups.isEmpty() && !_state.value.isScanningDuplicates) scanDuplicates()
+            AppRoute.PdfTools -> loadToolSources()
+            is AppRoute.ImageToolsView -> loadToolSources()
+            AppRoute.ApkExtractor -> if (_state.value.installedApps.isEmpty() && !_state.value.loadingApps) loadInstalledApps()
+            AppRoute.Cleaner -> if (_state.value.cleanerResult == null && !_state.value.isScanningCleaner) scanCleaner()
             AppRoute.Trash -> refreshTrash()
             AppRoute.Home -> {
                 if (_state.value.hasFullAccess || _state.value.hasMediaAccess) refreshRecents()
@@ -368,6 +394,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val favs = prefs.getFavorites()
+                val styles = prefs.getFolderStyles()
                 val loaded = if (route.safUri != null) {
                     StorageVolumes.listSafChildren(appCtx, Uri.parse(route.safUri))
                 } else {
@@ -377,11 +404,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     val children = dir.listFiles()
                         ?: throw IllegalStateException("Android restricts access to this folder. Try connecting a parent folder via SAF or enabling All Files Access.")
-                    children.map { FileItem.fromFile(it, favs) }
+                    children.map { FileItem.fromFile(it, favs, styles) }
                 }
                 rawBrowserItems = loaded
                 withContext(Dispatchers.Main) {
-                    _state.update { it.copy(browserLoading = false, browserError = null) }
+                    _state.update { it.copy(browserLoading = false, browserError = null, folderStyles = styles) }
                     applyBrowserFilters()
                 }
             } catch (e: Exception) {
@@ -650,6 +677,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val renamed = FileOps.rename(file, newName)
                 prefs.renameFavorite(file.absolutePath, renamed.absolutePath)
+                prefs.renameFolderStyle(file.absolutePath, renamed.absolutePath)
                 withContext(Dispatchers.Main) {
                     refreshCurrentRoute()
                     showMessage("Renamed to \"${renamed.name}\"")
@@ -838,6 +866,178 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val paths = _state.value.selectedDuplicatePaths
         val items = _state.value.duplicateGroups.flatMap { it.files }.filter { it.path in paths }
         moveItemsToTrash(items)
+    }
+
+    // --- v2.2.0 Power Tools, Folder Styles & App Shortcuts ---
+
+    fun handleShortcut(action: String?) {
+        if (action.isNullOrEmpty()) return
+        when (action) {
+            StorageWidgetProvider.ACTION_DOWNLOADS -> {
+                val dl = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                val root = Environment.getExternalStorageDirectory().absolutePath
+                if (dl != null && dl.exists()) {
+                    navigateTo(AppRoute.Files(root, dl.absolutePath, "Downloads"), clearStack = true)
+                } else {
+                    navigateTo(AppRoute.CategoryView(FileCategory.DOWNLOADS), clearStack = true)
+                }
+            }
+            StorageWidgetProvider.ACTION_SEARCH -> {
+                val root = Environment.getExternalStorageDirectory().absolutePath
+                navigateTo(AppRoute.Files(root, root, "Internal Storage"), clearStack = true)
+                if (!_state.value.searchVisible) toggleSearch()
+            }
+            StorageWidgetProvider.ACTION_ANALYZER -> navigateTo(AppRoute.Analyzer, clearStack = true)
+            StorageWidgetProvider.ACTION_TRASH -> navigateTo(AppRoute.Trash, clearStack = true)
+        }
+    }
+
+    fun setFolderStyle(item: FileItem, style: FolderStyle) {
+        if (!item.isDirectory || item.path.isEmpty()) return
+        val updated = prefs.setFolderStyle(item.path, style)
+        rawBrowserItems = rawBrowserItems.map {
+            if (it.path == item.path) it.copy(folderStyle = updated[it.path]) else it
+        }
+        _state.update { it.copy(folderStyles = updated) }
+        applyBrowserFilters()
+        showMessage("Updated style for \"${item.name}\"")
+    }
+
+    fun loadToolSources() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val favs = prefs.getFavorites()
+            val images = StorageVolumes.queryCategoryViaMediaStore(appCtx, FileCategory.IMAGES, favs, limit = 120)
+                .filter { it.file != null }
+            val pdfs = StorageVolumes.queryCategoryViaMediaStore(appCtx, FileCategory.DOCUMENTS, favs, limit = 200)
+                .filter { it.isPdf && it.file != null }
+            _state.update { it.copy(toolImages = images, toolPdfs = pdfs) }
+        }
+    }
+
+    fun createPdfFromImages(images: List<File>, outputName: String) {
+        val docsDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "SwiftFiles PDFs")
+        val safeName = if (outputName.endsWith(".pdf", ignoreCase = true)) outputName else "$outputName.pdf"
+        val outFile = FileOps.uniqueTarget(docsDir, safeName)
+        runFileJob("Creating PDF...") { progress ->
+            PdfTools.imagesToPdf(images, outFile) { progress.onUpdate(it) }
+            showMessage("Saved ${outFile.name} in Documents/SwiftFiles PDFs")
+            loadToolSources()
+        }
+    }
+
+    fun mergePdfs(pdfs: List<File>, outputName: String) {
+        val docsDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "SwiftFiles PDFs")
+        val safeName = if (outputName.endsWith(".pdf", ignoreCase = true)) outputName else "$outputName.pdf"
+        val outFile = FileOps.uniqueTarget(docsDir, safeName)
+        runFileJob("Merging PDFs...") { progress ->
+            PdfTools.mergePdfs(pdfs, outFile) { progress.onUpdate(it) }
+            showMessage("Saved ${outFile.name} in Documents/SwiftFiles PDFs")
+            loadToolSources()
+        }
+    }
+
+    fun splitPdf(pdf: File, pages: List<Int>, outputName: String) {
+        val docsDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "SwiftFiles PDFs")
+        val safeName = if (outputName.endsWith(".pdf", ignoreCase = true)) outputName else "$outputName.pdf"
+        val outFile = FileOps.uniqueTarget(docsDir, safeName)
+        runFileJob("Extracting PDF pages...") { progress ->
+            PdfTools.extractPages(pdf, pages, outFile) { progress.onUpdate(it) }
+            showMessage("Saved ${outFile.name} in Documents/SwiftFiles PDFs")
+            loadToolSources()
+        }
+    }
+
+    fun processImage(src: File, format: ImageOutputFormat, quality: Int, maxDim: Int, cropSquare: Boolean) {
+        val outDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "SwiftFiles Edited")
+        runFileJob("Processing image...") { progress ->
+            progress.onUpdate(src.name)
+            val saved = ImageTools.processImage(src, outDir, format, quality, maxDim, cropSquare)
+            showMessage("Saved ${saved.name} (${com.swiftfiles.app.data.Formatters.formatSize(saved.length())}) in Pictures/SwiftFiles Edited")
+            loadToolSources()
+        }
+    }
+
+    fun loadInstalledApps(includeSystem: Boolean = _state.value.includeSystemApps) {
+        _state.update { it.copy(loadingApps = true, includeSystemApps = includeSystem) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val apps = ApkExtractor.listInstalledApps(appCtx, includeSystem)
+            _state.update { it.copy(installedApps = apps, loadingApps = false) }
+        }
+    }
+
+    fun toggleIncludeSystemApps() {
+        loadInstalledApps(!_state.value.includeSystemApps)
+    }
+
+    fun extractApk(app: InstalledAppItem) {
+        val backupDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "SwiftFiles Backups")
+        runFileJob("Extracting APK...") { progress ->
+            progress.onUpdate(app.appName)
+            val out = ApkExtractor.extractApk(app, backupDir)
+            showMessage("Saved ${out.name} in Download/SwiftFiles Backups")
+        }
+    }
+
+    private var cleanerCancelFlag = AtomicBoolean(false)
+
+    fun scanCleaner() {
+        cleanerCancelFlag.set(true)
+        val flag = AtomicBoolean(false)
+        cleanerCancelFlag = flag
+        _state.update { it.copy(isScanningCleaner = true, cleanerStatus = "Scanning...", selectedCleanerPaths = emptySet()) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val root = Environment.getExternalStorageDirectory() ?: return@launch
+            val result = JunkCleaner.scan(root, flag) { name ->
+                _state.update { it.copy(cleanerStatus = name) }
+            }
+            if (!flag.get()) {
+                _state.update { it.copy(cleanerResult = result, isScanningCleaner = false, cleanerStatus = "") }
+            }
+        }
+    }
+
+    fun toggleCleanerPath(path: String) {
+        _state.update {
+            val next = it.selectedCleanerPaths.toMutableSet()
+            if (!next.add(path)) next.remove(path)
+            it.copy(selectedCleanerPaths = next)
+        }
+    }
+
+    fun selectAllCleanerPaths() {
+        val res = _state.value.cleanerResult ?: return
+        val all = (res.emptyFolders + res.tempFiles).map { it.path }.toSet()
+        _state.update { it.copy(selectedCleanerPaths = all) }
+    }
+
+    fun clearCleanerSelection() {
+        _state.update { it.copy(selectedCleanerPaths = emptySet()) }
+    }
+
+    fun moveSelectedCleanerToTrash() {
+        val res = _state.value.cleanerResult ?: return
+        val selected = _state.value.selectedCleanerPaths
+        val items = (res.tempFiles + res.emptyFolders).filter { it.path in selected }
+        if (items.isEmpty()) return
+        runFileJob("Moving clutter to Recycle Bin...") { progress ->
+            var moved = 0
+            for (item in items) {
+                val f = item.file ?: continue
+                if (!f.exists()) continue
+                progress.onUpdate(f.name)
+                try {
+                    trashManager.moveToTrash(f)
+                    moved++
+                } catch (_: Exception) {
+                }
+            }
+            withContext(Dispatchers.Main) {
+                _state.update { it.copy(selectedCleanerPaths = emptySet()) }
+                refreshTrash()
+                scanCleaner()
+                showMessage("Moved $moved item(s) to Recycle Bin")
+            }
+        }
     }
 
     fun cancelCurrentJob() {

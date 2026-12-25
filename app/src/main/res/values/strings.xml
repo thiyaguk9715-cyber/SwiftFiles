@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">SwiftFiles</string>
+    <string name="shortcut_downloads">Downloads</string>
+    <string name="shortcut_search">Search</string>
+    <string name="shortcut_analyzer">Analyzer</string>
+    <string name="shortcut_trash">Recycle Bin</string>
 </resources>

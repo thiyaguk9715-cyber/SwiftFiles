@@ -19,6 +19,7 @@ class PrefsStore(context: Context) {
         private const val KEY_RECENTS = "recent_opened_json"
         private const val KEY_SEARCHES = "recent_searches_json"
         private const val KEY_SAF_URIS = "saf_tree_uris_json"
+        private const val KEY_FOLDER_STYLES = "folder_styles_json"
         private const val KEY_LEGACY_DARK = "dark_mode"
     }
 
@@ -126,6 +127,66 @@ class PrefsStore(context: Context) {
     fun removeSafTreeUri(uriString: String) {
         val list = readStringList(KEY_SAF_URIS).filterNot { it == uriString }
         writeStringList(KEY_SAF_URIS, list)
+    }
+
+    fun getFolderStyles(): Map<String, FolderStyle> {
+        val raw = prefs.getString(KEY_FOLDER_STYLES, null) ?: return emptyMap()
+        return try {
+            val root = org.json.JSONObject(raw)
+            buildMap {
+                val keys = root.keys()
+                while (keys.hasNext()) {
+                    val path = keys.next()
+                    val obj = root.optJSONObject(path) ?: continue
+                    put(
+                        path,
+                        FolderStyle(
+                            colorKey = obj.optString("color", "default"),
+                            iconKey = obj.optString("icon", "folder")
+                        )
+                    )
+                }
+            }
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    fun setFolderStyle(path: String, style: FolderStyle): Map<String, FolderStyle> {
+        val map = getFolderStyles().toMutableMap()
+        if (style.colorKey == "default" && style.iconKey == "folder") {
+            map.remove(path)
+        } else {
+            map[path] = style
+        }
+        saveFolderStyles(map)
+        return map
+    }
+
+    fun renameFolderStyle(oldPath: String, newPath: String) {
+        val map = getFolderStyles().toMutableMap()
+        val existing = map.remove(oldPath) ?: return
+        map[newPath] = existing
+        saveFolderStyles(map)
+    }
+
+    fun removeFolderStyle(path: String) {
+        val map = getFolderStyles().toMutableMap()
+        if (map.remove(path) != null) saveFolderStyles(map)
+    }
+
+    private fun saveFolderStyles(map: Map<String, FolderStyle>) {
+        val root = org.json.JSONObject()
+        map.forEach { (path, style) ->
+            root.put(
+                path,
+                org.json.JSONObject().apply {
+                    put("color", style.colorKey)
+                    put("icon", style.iconKey)
+                }
+            )
+        }
+        prefs.edit().putString(KEY_FOLDER_STYLES, root.toString()).apply()
     }
 
     private fun readStringList(key: String): List<String> {

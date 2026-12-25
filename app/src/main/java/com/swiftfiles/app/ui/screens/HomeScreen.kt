@@ -32,13 +32,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FileCopy
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.SdStorage
 import androidx.compose.material.icons.rounded.Search
@@ -99,6 +102,10 @@ fun HomeScreen(
     onOpenAnalyzer: () -> Unit,
     onOpenLargeFiles: () -> Unit,
     onOpenDuplicates: () -> Unit,
+    onOpenPdfTools: () -> Unit,
+    onOpenImageTools: () -> Unit,
+    onOpenApkExtractor: () -> Unit,
+    onOpenCleaner: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenAllRecents: () -> Unit,
     onOpenAllFavorites: () -> Unit,
@@ -391,35 +398,76 @@ fun HomeScreen(
             SectionHeader(title = "Tools", modifier = Modifier.staggeredFadeSlide(index = 5, offsetY = 16f))
         }
         item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .staggeredFadeSlide(index = 6, offsetY = 20f),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.staggeredFadeSlide(index = 6, offsetY = 20f)
             ) {
-                ToolMiniCard(
-                    icon = Icons.Rounded.PieChart,
-                    title = "Analyzer",
-                    subtitle = "Breakdown",
-                    tint = MaterialTheme.colorScheme.primary,
-                    onClick = onOpenAnalyzer,
-                    modifier = Modifier.weight(1f)
-                )
-                ToolMiniCard(
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ToolMiniCard(
+                        icon = Icons.Rounded.PieChart,
+                        title = "Analyzer",
+                        subtitle = "Breakdown",
+                        tint = MaterialTheme.colorScheme.primary,
+                        onClick = onOpenAnalyzer,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ToolMiniCard(
+                        icon = Icons.Rounded.CleaningServices,
+                        title = "Large Files",
+                        subtitle = "> 10 MB",
+                        tint = Color(0xFFF59E0B),
+                        onClick = onOpenLargeFiles,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ToolMiniCard(
+                        icon = Icons.Rounded.FileCopy,
+                        title = "Duplicates",
+                        subtitle = "SHA-256",
+                        tint = Color(0xFF10B981),
+                        onClick = onOpenDuplicates,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ToolMiniCard(
+                        icon = Icons.Rounded.PictureAsPdf,
+                        title = "PDF Tools",
+                        subtitle = "Merge & Split",
+                        tint = Color(0xFFEF4444),
+                        onClick = onOpenPdfTools,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ToolMiniCard(
+                        icon = Icons.Rounded.Image,
+                        title = "Image Tools",
+                        subtitle = "Compress",
+                        tint = Color(0xFF38BDF8),
+                        onClick = onOpenImageTools,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ToolMiniCard(
+                        icon = Icons.Rounded.Android,
+                        title = "APK Backup",
+                        subtitle = "Extractor",
+                        tint = Color(0xFF4ADE80),
+                        onClick = onOpenApkExtractor,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                ToolQuickCard(
                     icon = Icons.Rounded.CleaningServices,
-                    title = "Large Files",
-                    subtitle = "> 10 MB",
-                    tint = Color(0xFFF59E0B),
-                    onClick = onOpenLargeFiles,
-                    modifier = Modifier.weight(1f)
-                )
-                ToolMiniCard(
-                    icon = Icons.Rounded.FileCopy,
-                    title = "Duplicates",
-                    subtitle = "SHA-256",
-                    tint = Color(0xFF10B981),
-                    onClick = onOpenDuplicates,
-                    modifier = Modifier.weight(1f)
+                    title = "Empty Folders & Temp Cleaner",
+                    subtitle = "Safely review & move clutter to Recycle Bin",
+                    tint = Color(0xFFA78BFA),
+                    badgeCount = 0,
+                    onClick = onOpenCleaner,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         }

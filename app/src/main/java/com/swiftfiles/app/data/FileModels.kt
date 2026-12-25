@@ -53,7 +53,8 @@ data class FileItem(
     val mimeType: String,
     val category: FileCategory,
     val safUri: Uri? = null,
-    val isFavorite: Boolean = false
+    val isFavorite: Boolean = false,
+    val folderStyle: FolderStyle? = null
 ) {
     val file: File?
         get() = if (safUri == null && path.isNotEmpty()) File(path) else null
@@ -94,7 +95,11 @@ data class FileItem(
         }
 
     companion object {
-        fun fromFile(file: File, favoritePaths: Set<String> = emptySet()): FileItem {
+        fun fromFile(
+            file: File,
+            favoritePaths: Set<String> = emptySet(),
+            folderStyles: Map<String, FolderStyle> = emptyMap()
+        ): FileItem {
             val isDir = file.isDirectory
             val name = file.name.ifEmpty { file.absolutePath }
             val ext = if (isDir) "" else FileClassifier.extractExtension(name)
@@ -117,7 +122,8 @@ data class FileItem(
                 extension = ext,
                 mimeType = mime,
                 category = cat,
-                isFavorite = favoritePaths.contains(file.absolutePath)
+                isFavorite = favoritePaths.contains(file.absolutePath),
+                folderStyle = if (isDir) folderStyles[file.absolutePath] else null
             )
         }
     }

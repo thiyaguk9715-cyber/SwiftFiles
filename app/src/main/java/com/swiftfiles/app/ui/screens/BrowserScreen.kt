@@ -12,10 +12,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.runtime.LaunchedEffect
-import com.swiftfiles.app.ui.components.SkeletonFileList
-import com.swiftfiles.app.ui.theme.SwiftMotion
-import com.swiftfiles.app.ui.theme.expressiveClickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -35,8 +32,11 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -57,7 +57,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,13 +66,21 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.swiftfiles.app.data.FileCategory
 import com.swiftfiles.app.data.FileItem
 import com.swiftfiles.app.data.SortField
@@ -80,10 +88,15 @@ import com.swiftfiles.app.data.ThumbLoader
 import com.swiftfiles.app.ui.components.EmptyStateView
 import com.swiftfiles.app.ui.components.FileGridCard
 import com.swiftfiles.app.ui.components.FileListRow
+import com.swiftfiles.app.ui.components.SkeletonFileList
+import com.swiftfiles.app.ui.theme.SwiftMotion
+import com.swiftfiles.app.ui.theme.expressiveClickable
+import kotlinx.coroutines.launch
 import java.io.File
 
 data class BreadcrumbSegment(val label: String, val path: String)
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BrowserScreen(
     title: String,
@@ -127,6 +140,31 @@ fun BrowserScreen(
     onCancelClipboard: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
+    val scope = rememberCoroutineScope()
+
+    val showFastScroller by remember(items.size, sortField) {
+        derivedStateOf { items.size >= 20 && sortField == SortField.NAME }
+    }
+    val letterIndexMap = remember(items) {
+        val map = linkedMapOf<Char, Int>()
+        items.forEachIndexed { idx, item ->
+            val ch = item.name.firstOrNull()?.uppercaseChar() ?: '#'
+            val key = if (ch in 'A'..'Z') ch else '#'
+            if (!map.containsKey(key)) map[key] = idx
+        }
+        map
+    }
+    val activeBubbleLetter by remember(items, gridMode) {
+        derivedStateOf {
+            val firstIdx = if (gridMode) gridState.firstVisibleItemIndex else listState.firstVisibleItemIndex
+            val isScrolling = if (gridMode) gridState.isScrollInProgress else listState.isScrollInProgress
+            if (!isScrolling || items.isEmpty() || items.size < 20) null
+            else items.getOrNull(firstIdx.coerceIn(0, items.lastIndex))?.name?.firstOrNull()?.uppercaseChar()
+        }
+    }
+
     Column(modifier = modifier.fillMaxSize()) {
         // Header (Normal vs Selection Mode)
         AnimatedContent(
@@ -336,11 +374,7 @@ fun BrowserScreen(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        Icons.Rounded.ContentPaste,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onTertiaryContainer
-                    )
+                    Icon(Icons.Rounded.ContentPaste, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
                     Spacer(Modifier.width(10.dp))
                     Text(
                         text = "$clipboardCount ready to ${if (clipboardIsMove) "move" else "copy"}",
@@ -354,89 +388,153 @@ fun BrowserScreen(
             }
         }
 
-        // Content Area
+        // Pull-to-refresh Content Area + Fast Alphabet Scroller
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            when {
-                isLoading -> {
-                    SkeletonFileList(count = 8, modifier = Modifier.fillMaxSize())
-                }
-                errorMessage != null -> {
-                    EmptyStateView(
-                        icon = Icons.Rounded.FolderOff,
-                        title = "Unable to open folder",
-                        subtitle = errorMessage,
-                        actionLabel = "Retry",
-                        onAction = onRefresh,
-                        modifier = Modifier.align(Alignment.Center)
-                    )
-                }
-                items.isEmpty() -> {
-                    EmptyStateView(
-                        icon = Icons.Rounded.FolderOff,
-                        title = if (searchQuery.isNotBlank()) "No matches found" else "This folder is empty",
-                        subtitle = if (searchQuery.isNotBlank()) "Try a different search term or filter." else "Tap + to create a new folder or file.",
-                        modifier = Modifier.align(Alignment.Center)
-                    )
-                }
-                else -> {
-                    AnimatedContent(
-                        targetState = gridMode,
-                        transitionSpec = {
-                            (fadeIn(tween(220, easing = SwiftMotion.EmphasizedDecelerate)) +
-                                scaleIn(tween(240, easing = SwiftMotion.EmphasizedDecelerate), initialScale = 0.95f)) togetherWith
-                                (fadeOut(tween(150)) +
-                                    scaleOut(tween(150), targetScale = 0.96f))
-                        },
-                        label = "viewMode"
-                    ) { isGrid ->
-                        if (isGrid) {
-                            LazyVerticalGrid(
-                                columns = GridCells.Adaptive(minSize = 112.dp),
-                                contentPadding = PaddingValues(
-                                    start = 14.dp, end = 14.dp, top = 4.dp,
-                                    bottom = if (selectionMode) 96.dp else 104.dp
-                                ),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.fillMaxSize()
-                            ) {
-                                items(items, key = { it.path.ifEmpty { it.safUri.toString() } }) { item ->
-                                    val key = item.path.ifEmpty { item.safUri.toString() }
-                                    FileGridCard(
-                                        item = item,
-                                        thumbLoader = thumbLoader,
-                                        isSelected = key in selectedPaths,
-                                        onClick = { onItemClick(item) },
-                                        onLongClick = { onItemLongClick(item) },
-                                        modifier = Modifier.animateItem()
-                                    )
+            PullToRefreshBox(
+                isRefreshing = isLoading && items.isNotEmpty(),
+                onRefresh = onRefresh,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                when {
+                    isLoading && items.isEmpty() -> {
+                        SkeletonFileList(count = 8, modifier = Modifier.fillMaxSize())
+                    }
+                    errorMessage != null -> {
+                        EmptyStateView(
+                            icon = Icons.Rounded.FolderOff,
+                            title = "Unable to open folder",
+                            subtitle = errorMessage,
+                            actionLabel = "Retry",
+                            onAction = onRefresh,
+                            modifier = Modifier.align(Alignment.Center)
+                        )
+                    }
+                    items.isEmpty() -> {
+                        EmptyStateView(
+                            icon = Icons.Rounded.FolderOff,
+                            title = if (searchQuery.isNotBlank()) "No matches found" else "This folder is empty",
+                            subtitle = if (searchQuery.isNotBlank()) "Try a different search term or filter." else "Tap + to create a new folder or file.",
+                            modifier = Modifier.align(Alignment.Center)
+                        )
+                    }
+                    else -> {
+                        AnimatedContent(
+                            targetState = gridMode,
+                            transitionSpec = {
+                                (fadeIn(tween(220, easing = SwiftMotion.EmphasizedDecelerate)) +
+                                    scaleIn(tween(240, easing = SwiftMotion.EmphasizedDecelerate), initialScale = 0.95f)) togetherWith
+                                    (fadeOut(tween(150)) + scaleOut(tween(150), targetScale = 0.96f))
+                            },
+                            label = "viewMode"
+                        ) { isGrid ->
+                            if (isGrid) {
+                                LazyVerticalGrid(
+                                    state = gridState,
+                                    columns = GridCells.Adaptive(minSize = 112.dp),
+                                    contentPadding = PaddingValues(
+                                        start = 14.dp,
+                                        end = if (showFastScroller) 30.dp else 14.dp,
+                                        top = 4.dp,
+                                        bottom = if (selectionMode) 96.dp else 104.dp
+                                    ),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.fillMaxSize()
+                                ) {
+                                    items(items, key = { it.path.ifEmpty { it.safUri.toString() } }) { item ->
+                                        val key = item.path.ifEmpty { item.safUri.toString() }
+                                        FileGridCard(
+                                            item = item,
+                                            thumbLoader = thumbLoader,
+                                            isSelected = key in selectedPaths,
+                                            onClick = { onItemClick(item) },
+                                            onLongClick = { onItemLongClick(item) },
+                                            modifier = Modifier.animateItem()
+                                        )
+                                    }
                                 }
-                            }
-                        } else {
-                            LazyColumn(
-                                contentPadding = PaddingValues(
-                                    start = 14.dp, end = 14.dp, top = 4.dp,
-                                    bottom = if (selectionMode) 96.dp else 104.dp
-                                ),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.fillMaxSize()
-                            ) {
-                                items(items, key = { it.path.ifEmpty { it.safUri.toString() } }) { item ->
-                                    val key = item.path.ifEmpty { item.safUri.toString() }
-                                    FileListRow(
-                                        item = item,
-                                        thumbLoader = thumbLoader,
-                                        isSelected = key in selectedPaths,
-                                        selectionMode = selectionMode,
-                                        onClick = { onItemClick(item) },
-                                        onLongClick = { onItemLongClick(item) },
-                                        onMoreClick = { onItemMore(item) },
-                                        modifier = Modifier.animateItem()
-                                    )
+                            } else {
+                                LazyColumn(
+                                    state = listState,
+                                    contentPadding = PaddingValues(
+                                        start = 14.dp,
+                                        end = if (showFastScroller) 30.dp else 14.dp,
+                                        top = 4.dp,
+                                        bottom = if (selectionMode) 96.dp else 104.dp
+                                    ),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxSize()
+                                ) {
+                                    items(items, key = { it.path.ifEmpty { it.safUri.toString() } }) { item ->
+                                        val key = item.path.ifEmpty { item.safUri.toString() }
+                                        FileListRow(
+                                            item = item,
+                                            thumbLoader = thumbLoader,
+                                            isSelected = key in selectedPaths,
+                                            selectionMode = selectionMode,
+                                            onClick = { onItemClick(item) },
+                                            onLongClick = { onItemLongClick(item) },
+                                            onMoreClick = { onItemMore(item) },
+                                            modifier = Modifier.animateItem()
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
+                }
+            }
+
+            // Fast Alphabet Scroller Rail
+            if (showFastScroller && letterIndexMap.size > 1) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 3.dp, top = 8.dp, bottom = 72.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f))
+                        .padding(vertical = 4.dp, horizontal = 3.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    letterIndexMap.entries.take(18).forEach { (letter, targetIdx) ->
+                        Text(
+                            text = letter.toString(),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable {
+                                    scope.launch {
+                                        if (gridMode) gridState.animateScrollToItem(targetIdx)
+                                        else listState.animateScrollToItem(targetIdx)
+                                    }
+                                }
+                                .padding(horizontal = 3.dp, vertical = 1.dp)
+                        )
+                    }
+                }
+            }
+
+            // Floating Alphabet Bubble during scroll
+            androidx.compose.animation.AnimatedVisibility(
+                visible = activeBubbleLetter != null,
+                enter = scaleIn(SwiftMotion.BouncySpring) + fadeIn(tween(100)),
+                exit = scaleOut(tween(160)) + fadeOut(tween(160)),
+                modifier = Modifier.align(Alignment.Center)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = activeBubbleLetter?.toString().orEmpty(),
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
                 }
             }
 

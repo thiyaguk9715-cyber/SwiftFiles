@@ -87,18 +87,24 @@ import com.swiftfiles.app.ui.components.FileActionsSheet
 import com.swiftfiles.app.ui.components.FileDetailsDialog
 import com.swiftfiles.app.ui.components.ProgressOperationDialog
 import com.swiftfiles.app.ui.components.SortOptionsSheet
+import com.swiftfiles.app.data.FolderStyle
+import com.swiftfiles.app.ui.components.FolderStylePickerDialog
 import com.swiftfiles.app.ui.components.TextInputDialog
 import com.swiftfiles.app.ui.components.ZipPreviewDialog
 import com.swiftfiles.app.ui.screens.AnalyzerScreen
+import com.swiftfiles.app.ui.screens.ApkExtractorScreen
 import com.swiftfiles.app.ui.screens.BrowserScreen
+import com.swiftfiles.app.ui.screens.CleanerScreen
 import com.swiftfiles.app.ui.screens.DuplicatesScreen
 import com.swiftfiles.app.ui.screens.HomeScreen
+import com.swiftfiles.app.ui.screens.ImageToolsScreen
 import com.swiftfiles.app.ui.screens.LargeFilesScreen
+import com.swiftfiles.app.ui.screens.PdfToolsScreen
 import com.swiftfiles.app.ui.screens.PermissionScreen
 import com.swiftfiles.app.ui.screens.SettingsScreen
 import com.swiftfiles.app.ui.screens.TrashScreen
 import com.swiftfiles.app.ui.theme.SwiftFilesTheme
-import com.swiftfiles.app.ui.viewers.AudioPlayerDialog
+import com.swiftfiles.app.ui.viewers.FloatingAudioPlayerHost
 import com.swiftfiles.app.ui.viewers.ImageViewerScreen
 import com.swiftfiles.app.ui.viewers.PdfViewerScreen
 import com.swiftfiles.app.ui.viewers.TextViewerScreen
@@ -111,6 +117,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        viewModel.handleShortcut(intent?.getStringExtra(StorageWidgetProvider.EXTRA_SHORTCUT_ACTION))
         setContent {
             val state by viewModel.state.collectAsState()
             SwiftFilesTheme(
@@ -126,6 +133,12 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        viewModel.handleShortcut(intent.getStringExtra(StorageWidgetProvider.EXTRA_SHORTCUT_ACTION))
     }
 
     override fun onResume() {
@@ -223,12 +236,14 @@ private fun SwiftFilesApp(
     var showNewFolderDialog by remember { mutableStateOf(false) }
     var showNewFileDialog by remember { mutableStateOf(false) }
     var actionTarget by remember { mutableStateOf<FileItem?>(null) }
+    var styleTarget by remember { mutableStateOf<FileItem?>(null) }
     var renameTarget by remember { mutableStateOf<FileItem?>(null) }
     var zipTargetFiles by remember { mutableStateOf<List<File>?>(null) }
     var pendingTrashItems by remember { mutableStateOf<List<FileItem>?>(null) }
     var pendingPermanentEntry by remember { mutableStateOf<TrashEntry?>(null) }
     var pendingEmptyTrash by remember { mutableStateOf(false) }
     var pendingDeleteDuplicates by remember { mutableStateOf(false) }
+    var pendingDeleteCleaner by remember { mutableStateOf(false) }
 
     val mediaPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -302,18 +317,27 @@ private fun SwiftFilesApp(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            AnimatedVisibility(
-                visible = showBottomBar && !isFullScreenViewer && state.selectedPaths.isEmpty(),
-                enter = slideInVertically(
-                    animationSpec = tween(SwiftMotion.DurationMedium, easing = SwiftMotion.EmphasizedDecelerate),
-                    initialOffsetY = { it }
-                ) + fadeIn(tween(SwiftMotion.DurationShort)),
-                exit = slideOutVertically(
-                    animationSpec = tween(SwiftMotion.DurationShort, easing = SwiftMotion.EmphasizedAccelerate),
-                    targetOffsetY = { it }
-                ) + fadeOut(tween(120))
-            ) {
-                NavigationBar(
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (state.audioPlaylist.isNotEmpty() && state.audioInitialIndex >= 0 && !isFullScreenViewer) {
+                    FloatingAudioPlayerHost(
+                        playlist = state.audioPlaylist,
+                        initialIndex = state.audioInitialIndex,
+                        onShare = onShareSingle,
+                        onClose = { viewModel.dismissAudioPlayer() }
+                    )
+                }
+                AnimatedVisibility(
+                    visible = showBottomBar && !isFullScreenViewer && state.selectedPaths.isEmpty(),
+                    enter = slideInVertically(
+                        animationSpec = tween(SwiftMotion.DurationMedium, easing = SwiftMotion.EmphasizedDecelerate),
+                        initialOffsetY = { it }
+                    ) + fadeIn(tween(SwiftMotion.DurationShort)),
+                    exit = slideOutVertically(
+                        animationSpec = tween(SwiftMotion.DurationShort, easing = SwiftMotion.EmphasizedAccelerate),
+                        targetOffsetY = { it }
+                    ) + fadeOut(tween(120))
+                ) {
+                    NavigationBar(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     tonalElevation = 0.dp
                 ) {
@@ -377,6 +401,7 @@ private fun SwiftFilesApp(
                         },
                         label = { Text("Bin") }
                     )
+                    }
                 }
             }
         },
@@ -531,6 +556,10 @@ private fun SwiftFilesApp(
                     onOpenAnalyzer = { viewModel.navigateTo(AppRoute.Analyzer) },
                     onOpenLargeFiles = { viewModel.navigateTo(AppRoute.LargeFiles) },
                     onOpenDuplicates = { viewModel.navigateTo(AppRoute.Duplicates) },
+                    onOpenPdfTools = { viewModel.navigateTo(AppRoute.PdfTools) },
+                    onOpenImageTools = { viewModel.navigateTo(AppRoute.ImageToolsView(null)) },
+                    onOpenApkExtractor = { viewModel.navigateTo(AppRoute.ApkExtractor) },
+                    onOpenCleaner = { viewModel.navigateTo(AppRoute.Cleaner) },
                     onOpenTrash = { viewModel.navigateTo(AppRoute.Trash) },
                     onOpenAllRecents = { viewModel.navigateTo(AppRoute.Recents) },
                     onOpenAllFavorites = { viewModel.navigateTo(AppRoute.Favorites) },
@@ -775,6 +804,49 @@ private fun SwiftFilesApp(
                     onDeleteSelected = { pendingDeleteDuplicates = true }
                 )
 
+                AppRoute.PdfTools -> PdfToolsScreen(
+                    availableImages = state.toolImages,
+                    availablePdfs = state.toolPdfs,
+                    thumbLoader = viewModel.thumbLoader,
+                    onBack = { viewModel.navigateBack() },
+                    onImagesToPdf = { imgs, name -> viewModel.createPdfFromImages(imgs, name) },
+                    onMergePdfs = { pdfs, name -> viewModel.mergePdfs(pdfs, name) },
+                    onSplitPdf = { pdf, pages, name -> viewModel.splitPdf(pdf, pages, name) },
+                    onRefreshSources = { viewModel.loadToolSources() }
+                )
+
+                is AppRoute.ImageToolsView -> ImageToolsScreen(
+                    availableImages = state.toolImages,
+                    initialItem = route.initialItem,
+                    thumbLoader = viewModel.thumbLoader,
+                    onBack = { viewModel.navigateBack() },
+                    onProcessImage = { file, fmt, qual, dim, sq -> viewModel.processImage(file, fmt, qual, dim, sq) },
+                    onRefreshImages = { viewModel.loadToolSources() }
+                )
+
+                AppRoute.ApkExtractor -> ApkExtractorScreen(
+                    apps = state.installedApps,
+                    isLoading = state.loadingApps,
+                    includeSystem = state.includeSystemApps,
+                    onBack = { viewModel.navigateBack() },
+                    onToggleSystem = { viewModel.toggleIncludeSystemApps() },
+                    onRefresh = { viewModel.loadInstalledApps() },
+                    onExtract = { viewModel.extractApk(it) }
+                )
+
+                AppRoute.Cleaner -> CleanerScreen(
+                    result = state.cleanerResult,
+                    isScanning = state.isScanningCleaner,
+                    scanStatus = state.cleanerStatus,
+                    selectedPaths = state.selectedCleanerPaths,
+                    onBack = { viewModel.navigateBack() },
+                    onRescan = { viewModel.scanCleaner() },
+                    onTogglePath = { viewModel.toggleCleanerPath(it) },
+                    onSelectAll = { viewModel.selectAllCleanerPaths() },
+                    onClearSelection = { viewModel.clearCleanerSelection() },
+                    onMoveSelectedToBin = { pendingDeleteCleaner = true }
+                )
+
                 AppRoute.Trash -> TrashScreen(
                     entries = state.trashEntries,
                     onBack = { viewModel.navigateBack() },
@@ -802,7 +874,8 @@ private fun SwiftFilesApp(
                     initialIndex = route.initialIndex,
                     onBack = { viewModel.navigateBack() },
                     onShare = onShareSingle,
-                    onDetails = { viewModel.openDetails(it) }
+                    onDetails = { viewModel.openDetails(it) },
+                    onEditImage = { viewModel.navigateTo(AppRoute.ImageToolsView(it)) }
                 )
 
                 is AppRoute.PdfViewer -> PdfViewerScreen(
@@ -919,6 +992,14 @@ private fun SwiftFilesApp(
             onToggleFavorite = {
                 actionTarget = null
                 viewModel.toggleFavorite(target)
+            },
+            onCustomizeFolder = {
+                actionTarget = null
+                styleTarget = target
+            },
+            onEditImage = {
+                actionTarget = null
+                viewModel.navigateTo(AppRoute.ImageToolsView(target))
             },
             onCopy = {
                 actionTarget = null
@@ -1072,12 +1153,29 @@ private fun SwiftFilesApp(
         )
     }
 
-    if (state.audioPlaylist.isNotEmpty() && state.audioInitialIndex >= 0) {
-        AudioPlayerDialog(
-            playlist = state.audioPlaylist,
-            initialIndex = state.audioInitialIndex,
-            onShare = onShareSingle,
-            onDismiss = { viewModel.dismissAudioPlayer() }
+    styleTarget?.let { target ->
+        FolderStylePickerDialog(
+            folderName = target.name,
+            initialStyle = target.folderStyle ?: FolderStyle(),
+            onApply = { style ->
+                viewModel.setFolderStyle(target, style)
+                styleTarget = null
+            },
+            onDismiss = { styleTarget = null }
+        )
+    }
+
+    if (pendingDeleteCleaner && state.selectedCleanerPaths.isNotEmpty()) {
+        ConfirmActionDialog(
+            title = "Move clutter to Recycle Bin?",
+            message = "Move ${state.selectedCleanerPaths.size} selected empty folder(s) / temp file(s) to the Recycle Bin? You can restore them anytime.",
+            confirmLabel = "Move to Bin",
+            destructive = true,
+            onConfirm = {
+                viewModel.moveSelectedCleanerToTrash()
+                pendingDeleteCleaner = false
+            },
+            onDismiss = { pendingDeleteCleaner = false }
         )
     }
 
