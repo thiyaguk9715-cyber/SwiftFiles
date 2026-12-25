@@ -95,14 +95,17 @@ import com.swiftfiles.app.ui.screens.AnalyzerScreen
 import com.swiftfiles.app.ui.screens.ApkExtractorScreen
 import com.swiftfiles.app.ui.screens.BrowserScreen
 import com.swiftfiles.app.ui.screens.CleanerScreen
+import com.swiftfiles.app.ui.screens.DocumentScannerScreen
 import com.swiftfiles.app.ui.screens.DuplicatesScreen
 import com.swiftfiles.app.ui.screens.HomeScreen
 import com.swiftfiles.app.ui.screens.ImageToolsScreen
 import com.swiftfiles.app.ui.screens.LargeFilesScreen
+import com.swiftfiles.app.ui.screens.MediaOrganizerScreen
 import com.swiftfiles.app.ui.screens.PdfToolsScreen
 import com.swiftfiles.app.ui.screens.PermissionScreen
 import com.swiftfiles.app.ui.screens.SettingsScreen
 import com.swiftfiles.app.ui.screens.TrashScreen
+import com.swiftfiles.app.ui.screens.VideoToolsScreen
 import com.swiftfiles.app.ui.theme.SwiftFilesTheme
 import com.swiftfiles.app.ui.viewers.FloatingAudioPlayerHost
 import com.swiftfiles.app.ui.viewers.ImageViewerScreen
@@ -244,6 +247,7 @@ private fun SwiftFilesApp(
     var pendingEmptyTrash by remember { mutableStateOf(false) }
     var pendingDeleteDuplicates by remember { mutableStateOf(false) }
     var pendingDeleteCleaner by remember { mutableStateOf(false) }
+    var pendingDeleteMedia by remember { mutableStateOf(false) }
 
     val mediaPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -559,6 +563,9 @@ private fun SwiftFilesApp(
                     onOpenPdfTools = { viewModel.navigateTo(AppRoute.PdfTools) },
                     onOpenImageTools = { viewModel.navigateTo(AppRoute.ImageToolsView(null)) },
                     onOpenApkExtractor = { viewModel.navigateTo(AppRoute.ApkExtractor) },
+                    onOpenMediaOrganizer = { viewModel.navigateTo(AppRoute.MediaOrganizer) },
+                    onOpenVideoTools = { viewModel.navigateTo(AppRoute.VideoToolsView(null)) },
+                    onOpenDocScanner = { viewModel.navigateTo(AppRoute.DocScanner) },
                     onOpenCleaner = { viewModel.navigateTo(AppRoute.Cleaner) },
                     onOpenTrash = { viewModel.navigateTo(AppRoute.Trash) },
                     onOpenAllRecents = { viewModel.navigateTo(AppRoute.Recents) },
@@ -834,6 +841,37 @@ private fun SwiftFilesApp(
                     onExtract = { viewModel.extractApk(it) }
                 )
 
+                AppRoute.MediaOrganizer -> MediaOrganizerScreen(
+                    buckets = state.mediaBuckets,
+                    isLoading = state.isScanningMedia,
+                    selectedPaths = state.selectedMediaPaths,
+                    thumbLoader = viewModel.thumbLoader,
+                    onBack = { viewModel.navigateBack() },
+                    onRefresh = { viewModel.scanMediaOrganizer() },
+                    onToggleSelect = { viewModel.toggleMediaPath(it.path) },
+                    onSelectAllInBucket = { viewModel.selectAllInMediaBucket(it) },
+                    onClearSelection = { viewModel.clearMediaSelection() },
+                    onOpenFile = { viewModel.openItem(it, onOpenExternal) },
+                    onFileMore = { actionTarget = it },
+                    onMoveSelectedToBin = { pendingDeleteMedia = true }
+                )
+
+                is AppRoute.VideoToolsView -> VideoToolsScreen(
+                    availableVideos = state.toolVideos,
+                    initialItem = route.initialItem,
+                    thumbLoader = viewModel.thumbLoader,
+                    onBack = { viewModel.navigateBack() },
+                    onRefreshVideos = { viewModel.loadVideoSources() },
+                    onTrimOrMute = { file, start, end, mute -> viewModel.trimOrMuteVideo(file, start, end, mute) },
+                    onExtractAudio = { viewModel.extractAudioFromVideo(it) }
+                )
+
+                AppRoute.DocScanner -> DocumentScannerScreen(
+                    onBack = { viewModel.navigateBack() },
+                    onExportPdf = { pages, filter, name -> viewModel.exportScanPdf(pages, filter, name) },
+                    onError = { viewModel.showMessage(it) }
+                )
+
                 AppRoute.Cleaner -> CleanerScreen(
                     result = state.cleanerResult,
                     isScanning = state.isScanningCleaner,
@@ -1000,6 +1038,10 @@ private fun SwiftFilesApp(
             onEditImage = {
                 actionTarget = null
                 viewModel.navigateTo(AppRoute.ImageToolsView(target))
+            },
+            onEditVideo = {
+                actionTarget = null
+                viewModel.navigateTo(AppRoute.VideoToolsView(target))
             },
             onCopy = {
                 actionTarget = null
@@ -1176,6 +1218,20 @@ private fun SwiftFilesApp(
                 pendingDeleteCleaner = false
             },
             onDismiss = { pendingDeleteCleaner = false }
+        )
+    }
+
+    if (pendingDeleteMedia && state.selectedMediaPaths.isNotEmpty()) {
+        ConfirmActionDialog(
+            title = "Move media to Recycle Bin?",
+            message = "Move ${state.selectedMediaPaths.size} selected media file(s) to the Recycle Bin? You can restore them anytime.",
+            confirmLabel = "Move to Bin",
+            destructive = true,
+            onConfirm = {
+                viewModel.moveSelectedMediaToTrash()
+                pendingDeleteMedia = false
+            },
+            onDismiss = { pendingDeleteMedia = false }
         )
     }
 

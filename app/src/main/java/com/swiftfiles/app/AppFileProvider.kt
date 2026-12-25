@@ -42,7 +42,9 @@ class AppFileProvider : ContentProvider() {
             val canonical = file.canonicalPath
             val ctx = context ?: throw FileNotFoundException("No context")
             val roots = StorageVolumes.getAccessibleRoots(ctx)
-            val allowed = roots.any { root ->
+            val scansRoot = File(ctx.cacheDir, "scans").canonicalPath
+            val scansPrefix = if (scansRoot.endsWith(File.separator)) scansRoot else scansRoot + File.separator
+            val allowed = canonical.startsWith(scansPrefix) || roots.any { root ->
                 try {
                     val rootCanon = root.canonicalPath
                     val prefix = if (rootCanon.endsWith(File.separator)) rootCanon else rootCanon + File.separator
@@ -104,8 +106,32 @@ class AppFileProvider : ContentProvider() {
 
     @Throws(FileNotFoundException::class)
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
-        val file = resolveSafeFile(uri)
-        return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+        val wantsWrite = mode.contains("w") || mode.contains("t") || mode.contains("rwt")
+        if (!wantsWrite) {
+            val file = resolveSafeFile(uri)
+            return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+        }
+        val path = uri.getQueryParameter("path") ?: throw FileNotFoundException("Missing path")
+        val ctx = context ?: throw FileNotFoundException("No context")
+        val file = File(path)
+        return try {
+            val canonical = file.canonicalPath
+            val scansRoot = File(ctx.cacheDir, "scans").canonicalPath
+            val prefix = if (scansRoot.endsWith(File.separator)) scansRoot else scansRoot + File.separator
+            if (!canonical.startsWith(prefix)) {
+                throw FileNotFoundException("Write access allowed only for scan cache")
+            }
+            file.parentFile?.mkdirs()
+            if (!file.exists()) {
+                file.createNewFile()
+            }
+            val pfdMode = ParcelFileDescriptor.parseMode(mode)
+            ParcelFileDescriptor.open(file, pfdMode)
+        } catch (e: FileNotFoundException) {
+            throw e
+        } catch (_: IOException) {
+            throw FileNotFoundException("Cannot open scan temp file")
+        }
     }
 
     override fun insert(uri: Uri, values: ContentValues?): Uri? =

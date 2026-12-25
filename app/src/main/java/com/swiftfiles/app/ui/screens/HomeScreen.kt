@@ -37,9 +37,12 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.FileCopy
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.FolderSpecial
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PieChart
@@ -105,6 +108,9 @@ fun HomeScreen(
     onOpenPdfTools: () -> Unit,
     onOpenImageTools: () -> Unit,
     onOpenApkExtractor: () -> Unit,
+    onOpenMediaOrganizer: () -> Unit,
+    onOpenVideoTools: () -> Unit,
+    onOpenDocScanner: () -> Unit,
     onOpenCleaner: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenAllRecents: () -> Unit,
@@ -457,6 +463,35 @@ fun HomeScreen(
                         subtitle = "Extractor",
                         tint = Color(0xFF4ADE80),
                         onClick = onOpenApkExtractor,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    ToolMiniCard(
+                        icon = Icons.Rounded.FolderSpecial,
+                        title = "Media Hubs",
+                        subtitle = "WA / Shots",
+                        tint = Color(0xFF2DD4BF),
+                        onClick = onOpenMediaOrganizer,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ToolMiniCard(
+                        icon = Icons.Rounded.Movie,
+                        title = "Video Tools",
+                        subtitle = "Trim / Mute",
+                        tint = Color(0xFFFB7185),
+                        onClick = onOpenVideoTools,
+                        modifier = Modifier.weight(1f)
+                    )
+                    ToolMiniCard(
+                        icon = Icons.Rounded.DocumentScanner,
+                        title = "Doc Scan",
+                        subtitle = "Scan → PDF",
+                        tint = Color(0xFF818CF8),
+                        onClick = onOpenDocScanner,
                         modifier = Modifier.weight(1f)
                     )
                 }

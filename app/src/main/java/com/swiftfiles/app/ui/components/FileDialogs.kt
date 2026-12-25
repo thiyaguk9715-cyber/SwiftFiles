@@ -249,6 +249,7 @@ fun FileActionsSheet(
     onToggleFavorite: () -> Unit,
     onCustomizeFolder: (() -> Unit)? = null,
     onEditImage: (() -> Unit)? = null,
+    onEditVideo: (() -> Unit)? = null,
     onCopy: () -> Unit,
     onMove: () -> Unit,
     onRename: () -> Unit,
@@ -289,6 +290,9 @@ fun FileActionsSheet(
             }
             if (item.isImage && !item.isSaf && onEditImage != null) {
                 SheetActionItem(Icons.Rounded.Edit, "Compress / resize / crop image", onEditImage)
+            }
+            if (item.isVideo && !item.isSaf && onEditVideo != null) {
+                SheetActionItem(Icons.Rounded.Edit, "Trim / mute / extract audio", onEditVideo)
             }
             if (item.isDirectory && !item.isSaf && onCustomizeFolder != null) {
                 SheetActionItem(Icons.Rounded.Palette, "Folder color & icon", onCustomizeFolder)

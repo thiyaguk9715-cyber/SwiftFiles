@@ -14,6 +14,7 @@ import com.swiftfiles.app.data.AppThemeMode
 import com.swiftfiles.app.data.DuplicateFinder
 import com.swiftfiles.app.data.ApkExtractor
 import com.swiftfiles.app.data.CleanerScanResult
+import com.swiftfiles.app.data.DocScanner
 import com.swiftfiles.app.data.DuplicateGroup
 import com.swiftfiles.app.data.FileCategory
 import com.swiftfiles.app.data.FileItem
@@ -23,8 +24,11 @@ import com.swiftfiles.app.data.ImageOutputFormat
 import com.swiftfiles.app.data.ImageTools
 import com.swiftfiles.app.data.InstalledAppItem
 import com.swiftfiles.app.data.JunkCleaner
+import com.swiftfiles.app.data.MediaBucket
+import com.swiftfiles.app.data.MediaOrganizer
 import com.swiftfiles.app.data.PdfTools
 import com.swiftfiles.app.data.PrefsStore
+import com.swiftfiles.app.data.ScanFilter
 import com.swiftfiles.app.data.SortField
 import com.swiftfiles.app.data.StorageAnalyzer
 import com.swiftfiles.app.data.StorageReport
@@ -33,6 +37,7 @@ import com.swiftfiles.app.data.StorageVolumes
 import com.swiftfiles.app.data.ThumbLoader
 import com.swiftfiles.app.data.TrashEntry
 import com.swiftfiles.app.data.TrashManager
+import com.swiftfiles.app.data.VideoTools
 import com.swiftfiles.app.data.ZipEntryInfo
 import com.swiftfiles.app.data.ZipUtil
 import kotlinx.coroutines.Dispatchers
@@ -63,6 +68,9 @@ sealed interface AppRoute {
     data object PdfTools : AppRoute
     data class ImageToolsView(val initialItem: FileItem? = null) : AppRoute
     data object ApkExtractor : AppRoute
+    data object MediaOrganizer : AppRoute
+    data class VideoToolsView(val initialItem: FileItem? = null) : AppRoute
+    data object DocScanner : AppRoute
     data object Cleaner : AppRoute
     data object Trash : AppRoute
     data object Settings : AppRoute
@@ -117,9 +125,13 @@ data class UiState(
     val selectedDuplicatePaths: Set<String> = emptySet(),
     val toolImages: List<FileItem> = emptyList(),
     val toolPdfs: List<FileItem> = emptyList(),
+    val toolVideos: List<FileItem> = emptyList(),
     val installedApps: List<InstalledAppItem> = emptyList(),
     val loadingApps: Boolean = false,
     val includeSystemApps: Boolean = false,
+    val mediaBuckets: List<MediaBucket> = emptyList(),
+    val isScanningMedia: Boolean = false,
+    val selectedMediaPaths: Set<String> = emptySet(),
     val cleanerResult: CleanerScanResult? = null,
     val isScanningCleaner: Boolean = false,
     val cleanerStatus: String = "",
@@ -380,6 +392,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             AppRoute.PdfTools -> loadToolSources()
             is AppRoute.ImageToolsView -> loadToolSources()
             AppRoute.ApkExtractor -> if (_state.value.installedApps.isEmpty() && !_state.value.loadingApps) loadInstalledApps()
+            AppRoute.MediaOrganizer -> if (_state.value.mediaBuckets.isEmpty() && !_state.value.isScanningMedia) scanMediaOrganizer()
+            is AppRoute.VideoToolsView -> loadVideoSources()
             AppRoute.Cleaner -> if (_state.value.cleanerResult == null && !_state.value.isScanningCleaner) scanCleaner()
             AppRoute.Trash -> refreshTrash()
             AppRoute.Home -> {
@@ -1037,6 +1051,98 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 scanCleaner()
                 showMessage("Moved $moved item(s) to Recycle Bin")
             }
+        }
+    }
+
+    // --- v2.3.0 Media Organizer, Video Tools & Document Scanner ---
+
+    fun scanMediaOrganizer() {
+        _state.update { it.copy(isScanningMedia = true, selectedMediaPaths = emptySet()) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val buckets = MediaOrganizer.scanBuckets(prefs.getFavorites(), prefs.getFolderStyles())
+            _state.update { it.copy(mediaBuckets = buckets, isScanningMedia = false) }
+        }
+    }
+
+    fun toggleMediaPath(path: String) {
+        _state.update {
+            val next = it.selectedMediaPaths.toMutableSet()
+            if (!next.add(path)) next.remove(path)
+            it.copy(selectedMediaPaths = next)
+        }
+    }
+
+    fun selectAllInMediaBucket(bucket: MediaBucket) {
+        _state.update { it.copy(selectedMediaPaths = bucket.files.map { f -> f.path }.toSet()) }
+    }
+
+    fun clearMediaSelection() {
+        _state.update { it.copy(selectedMediaPaths = emptySet()) }
+    }
+
+    fun moveSelectedMediaToTrash() {
+        val selected = _state.value.selectedMediaPaths
+        val items = _state.value.mediaBuckets.flatMap { it.files }.distinctBy { it.path }.filter { it.path in selected }
+        if (items.isEmpty()) return
+        runFileJob("Moving media to Recycle Bin...") { progress ->
+            var moved = 0
+            for (item in items) {
+                val f = item.file ?: continue
+                if (!f.exists()) continue
+                progress.onUpdate(f.name)
+                try {
+                    trashManager.moveToTrash(f)
+                    prefs.removeFavorite(f.absolutePath)
+                    moved++
+                } catch (_: Exception) {
+                }
+            }
+            withContext(Dispatchers.Main) {
+                _state.update { it.copy(selectedMediaPaths = emptySet()) }
+                refreshTrash()
+                scanMediaOrganizer()
+                showMessage("Moved $moved item(s) to Recycle Bin")
+            }
+        }
+    }
+
+    fun loadVideoSources() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val favs = prefs.getFavorites()
+            val videos = StorageVolumes.queryCategoryViaMediaStore(appCtx, FileCategory.VIDEOS, favs, limit = 80)
+                .filter { it.file != null }
+            _state.update { it.copy(toolVideos = videos) }
+        }
+    }
+
+    fun trimOrMuteVideo(src: File, startMs: Long, endMs: Long, muteAudio: Boolean) {
+        val outDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "SwiftFiles Edited")
+        val suffix = if (muteAudio) "_muted" else "_trimmed"
+        val outFile = FileOps.uniqueTarget(outDir, "${src.nameWithoutExtension}$suffix.mp4")
+        runFileJob(if (muteAudio) "Saving muted video..." else "Trimming video...") { progress ->
+            VideoTools.trimOrMuteVideo(src, outFile, startMs, endMs, muteAudio) { progress.onUpdate(it) }
+            showMessage("Saved ${outFile.name} in Movies/SwiftFiles Edited")
+            loadVideoSources()
+        }
+    }
+
+    fun extractAudioFromVideo(src: File) {
+        val outDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "SwiftFiles Extracted")
+        val outFile = FileOps.uniqueTarget(outDir, "${src.nameWithoutExtension}.m4a")
+        runFileJob("Extracting audio...") { progress ->
+            VideoTools.extractAudio(src, outFile) { progress.onUpdate(it) }
+            showMessage("Saved ${outFile.name} in Music/SwiftFiles Extracted")
+        }
+    }
+
+    fun exportScanPdf(pages: List<File>, filter: ScanFilter, outputName: String) {
+        val scansDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "SwiftFiles Scans")
+        val safeName = if (outputName.endsWith(".pdf", ignoreCase = true)) outputName else "$outputName.pdf"
+        val outFile = FileOps.uniqueTarget(scansDir, safeName)
+        runFileJob("Saving scanned PDF...") { progress ->
+            DocScanner.exportScanPdf(pages, filter, outFile) { progress.onUpdate(it) }
+            showMessage("Saved ${outFile.name} in Documents/SwiftFiles Scans")
+            loadToolSources()
         }
     }
 

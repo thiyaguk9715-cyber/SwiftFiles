@@ -152,4 +152,12 @@ class CoreUtilitiesTest {
         assertEquals(listOf(1, 2, 3, 5, 7, 8), com.swiftfiles.app.data.PdfTools.parsePageRanges("1-3, 5, 7-8, 2"))
         assertTrue(com.swiftfiles.app.data.PdfTools.parsePageRanges("abc, -2, 0").isEmpty())
     }
+
+    @Test
+    fun videoTrimWindowClampBoundsProperly() {
+        assertEquals(2000L to 8000L, com.swiftfiles.app.data.VideoTools.clampTrimWindow(2000L, 8000L, 10_000L))
+        assertEquals(0L to 10_000L, com.swiftfiles.app.data.VideoTools.clampTrimWindow(-500L, 15_000L, 10_000L))
+        assertEquals(5000L to 5000L, com.swiftfiles.app.data.VideoTools.clampTrimWindow(5000L, 1000L, 10_000L))
+        assertEquals(0L to 0L, com.swiftfiles.app.data.VideoTools.clampTrimWindow(100L, 500L, 0L))
+    }
 }
