@@ -60,6 +60,12 @@ sealed interface AppRoute {
     data class VideoPlayer(val item: FileItem) : AppRoute
 }
 
+enum class NavDirection {
+    FORWARD,
+    BACK,
+    TAB
+}
+
 data class ProgressState(val title: String, val detail: String)
 
 data class UiState(
@@ -67,6 +73,7 @@ data class UiState(
     val hasMediaAccess: Boolean = false,
     val hasSafAccess: Boolean = false,
     val route: AppRoute = AppRoute.Home,
+    val navDirection: NavDirection = NavDirection.TAB,
     val themeMode: AppThemeMode = AppThemeMode.AMOLED,
     val useDynamicColors: Boolean = true,
     val gridMode: Boolean = false,

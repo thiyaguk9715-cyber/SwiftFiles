@@ -441,7 +441,7 @@ fun BrowserScreen(
             }
 
             // Selection Mode Bottom Action Bar
-            AnimatedVisibility(
+            androidx.compose.animation.AnimatedVisibility(
                 visible = selectionMode,
                 enter = slideInVertically(tween(240, easing = SwiftMotion.EmphasizedDecelerate)) { it } +
                     scaleIn(SwiftMotion.SnappySpring, initialScale = 0.92f) + fadeIn(tween(180)),

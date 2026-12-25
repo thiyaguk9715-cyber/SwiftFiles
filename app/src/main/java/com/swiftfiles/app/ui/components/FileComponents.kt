@@ -628,11 +628,3 @@ fun EmptyStateView(
         }
     }
 }
-if (actionLabel != null && onAction != null) {
-            Spacer(Modifier.height(18.dp))
-            androidx.compose.material3.FilledTonalButton(onClick = onAction) {
-                Text(actionLabel)
-            }
-        }
-    }
-}
