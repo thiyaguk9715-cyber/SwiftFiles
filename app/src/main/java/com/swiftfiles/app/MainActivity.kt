@@ -284,20 +284,39 @@ private fun SwiftFilesApp(
         (state.route as AppRoute.Files).safUri == null &&
         state.selectedPaths.isEmpty()
 
+    val haptic = LocalHapticFeedback.current
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            if (showBottomBar && !isFullScreenViewer && state.selectedPaths.isEmpty()) {
-                NavigationBar {
+            AnimatedVisibility(
+                visible = showBottomBar && !isFullScreenViewer && state.selectedPaths.isEmpty(),
+                enter = slideInVertically(
+                    animationSpec = tween(SwiftMotion.DurationMedium, easing = SwiftMotion.EmphasizedDecelerate),
+                    initialOffsetY = { it }
+                ) + fadeIn(tween(SwiftMotion.DurationShort)),
+                exit = slideOutVertically(
+                    animationSpec = tween(SwiftMotion.DurationShort, easing = SwiftMotion.EmphasizedAccelerate),
+                    targetOffsetY = { it }
+                ) + fadeOut(tween(120))
+            ) {
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    tonalElevation = 0.dp
+                ) {
                     NavigationBarItem(
                         selected = state.route is AppRoute.Home,
-                        onClick = { viewModel.navigateTo(AppRoute.Home, clearStack = true) },
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.navigateTo(AppRoute.Home, clearStack = true)
+                        },
                         icon = { Icon(Icons.Rounded.Home, contentDescription = "Home") },
                         label = { Text("Home") }
                     )
                     NavigationBarItem(
                         selected = state.route is AppRoute.Files,
                         onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             if (state.hasFullAccess) {
                                 val root = Environment.getExternalStorageDirectory().absolutePath
                                 viewModel.navigateTo(AppRoute.Files(root, root, "Internal Storage"), clearStack = true)
@@ -319,13 +338,19 @@ private fun SwiftFilesApp(
                     )
                     NavigationBarItem(
                         selected = state.route is AppRoute.Recents,
-                        onClick = { viewModel.navigateTo(AppRoute.Recents, clearStack = true) },
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.navigateTo(AppRoute.Recents, clearStack = true)
+                        },
                         icon = { Icon(Icons.Rounded.History, contentDescription = "Recents") },
                         label = { Text("Recents") }
                     )
                     NavigationBarItem(
                         selected = state.route is AppRoute.Trash,
-                        onClick = { viewModel.navigateTo(AppRoute.Trash, clearStack = true) },
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            viewModel.navigateTo(AppRoute.Trash, clearStack = true)
+                        },
                         icon = {
                             BadgedBox(
                                 badge = {
@@ -343,43 +368,68 @@ private fun SwiftFilesApp(
             }
         },
         floatingActionButton = {
-            if (showCreateFab) {
+            AnimatedVisibility(
+                visible = showCreateFab,
+                enter = scaleIn(SwiftMotion.BouncySpring, initialScale = 0.6f) + fadeIn(tween(SwiftMotion.DurationShort)),
+                exit = scaleOut(tween(150), targetScale = 0.6f) + fadeOut(tween(120))
+            ) {
+                val fabRotation by animateFloatAsState(
+                    targetValue = if (fabExpanded) 45f else 0f,
+                    animationSpec = SwiftMotion.BouncySpring,
+                    label = "fabRotate"
+                )
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (fabExpanded) {
-                        SmallFloatingActionButton(
-                            onClick = {
-                                fabExpanded = false
-                                showNewFileDialog = true
-                            },
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer
-                        ) {
-                            Row(modifier = Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.NoteAdd, contentDescription = "New file", modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("New file", style = MaterialTheme.typography.labelLarge)
+                    AnimatedVisibility(
+                        visible = fabExpanded,
+                        enter = slideInVertically(tween(220, easing = SwiftMotion.EmphasizedDecelerate)) { it / 2 } +
+                            scaleIn(SwiftMotion.SnappySpring, initialScale = 0.85f) + fadeIn(tween(180)),
+                        exit = slideOutVertically(tween(140)) { it / 2 } +
+                            scaleOut(tween(120), targetScale = 0.85f) + fadeOut(tween(100))
+                    ) {
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            SmallFloatingActionButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    fabExpanded = false
+                                    showNewFileDialog = true
+                                },
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
+                                Row(modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.NoteAdd, contentDescription = "New file", modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("New file", style = MaterialTheme.typography.labelLarge)
+                                }
                             }
-                        }
-                        SmallFloatingActionButton(
-                            onClick = {
-                                fabExpanded = false
-                                showNewFolderDialog = true
-                            },
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer
-                        ) {
-                            Row(modifier = Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.CreateNewFolder, contentDescription = "New folder", modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("New folder", style = MaterialTheme.typography.labelLarge)
+                            SmallFloatingActionButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    fabExpanded = false
+                                    showNewFolderDialog = true
+                                },
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
+                                Row(modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.CreateNewFolder, contentDescription = "New folder", modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("New folder", style = MaterialTheme.typography.labelLarge)
+                                }
                             }
                         }
                     }
                     FloatingActionButton(
-                        onClick = { fabExpanded = !fabExpanded },
-                        shape = RoundedCornerShape(18.dp)
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            fabExpanded = !fabExpanded
+                        },
+                        shape = RoundedCornerShape(20.dp)
                     ) {
                         Icon(
-                            if (fabExpanded) Icons.Rounded.Close else Icons.Rounded.Add,
-                            contentDescription = "Create"
+                            Icons.Rounded.Add,
+                            contentDescription = if (fabExpanded) "Close" else "Create",
+                            modifier = Modifier.graphicsLayer { rotationZ = fabRotation }
                         )
                     }
                 }
@@ -390,7 +440,51 @@ private fun SwiftFilesApp(
 
         AnimatedContent(
             targetState = state.route,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            transitionSpec = {
+                val targetIsViewer = targetState is AppRoute.ImageViewer || targetState is AppRoute.VideoPlayer
+                val initialIsViewer = initialState is AppRoute.ImageViewer || initialState is AppRoute.VideoPlayer
+                when {
+                    targetIsViewer && !initialIsViewer -> {
+                        (scaleIn(
+                            animationSpec = tween(SwiftMotion.DurationNav, easing = SwiftMotion.EmphasizedDecelerate),
+                            initialScale = 0.92f
+                        ) + fadeIn(tween(SwiftMotion.DurationMedium))) togetherWith
+                            fadeOut(tween(SwiftMotion.DurationShort))
+                    }
+                    !targetIsViewer && initialIsViewer -> {
+                        fadeIn(tween(SwiftMotion.DurationMedium)) togetherWith
+                            (scaleOut(
+                                animationSpec = tween(SwiftMotion.DurationShort, easing = SwiftMotion.EmphasizedAccelerate),
+                                targetScale = 0.92f
+                            ) + fadeOut(tween(SwiftMotion.DurationShort)))
+                    }
+                    state.navDirection == NavDirection.FORWARD -> {
+                        (slideInHorizontally(
+                            animationSpec = tween(SwiftMotion.DurationNav, easing = SwiftMotion.EmphasizedDecelerate),
+                            initialOffsetX = { (it * 0.28f).toInt() }
+                        ) + fadeIn(tween(240, easing = SwiftMotion.EmphasizedDecelerate))) togetherWith
+                            (slideOutHorizontally(
+                                animationSpec = tween(SwiftMotion.DurationMedium, easing = SwiftMotion.EmphasizedAccelerate),
+                                targetOffsetX = { -(it * 0.12f).toInt() }
+                            ) + fadeOut(tween(170)))
+                    }
+                    state.navDirection == NavDirection.BACK -> {
+                        (slideInHorizontally(
+                            animationSpec = tween(SwiftMotion.DurationNav, easing = SwiftMotion.EmphasizedDecelerate),
+                            initialOffsetX = { -(it * 0.14f).toInt() }
+                        ) + fadeIn(tween(220, easing = SwiftMotion.EmphasizedDecelerate))) togetherWith
+                            (slideOutHorizontally(
+                                animationSpec = tween(SwiftMotion.DurationMedium, easing = SwiftMotion.EmphasizedAccelerate),
+                                targetOffsetX = { (it * 0.28f).toInt() }
+                            ) + fadeOut(tween(170)))
+                    }
+                    else -> {
+                        (fadeIn(tween(240, easing = SwiftMotion.EmphasizedDecelerate)) +
+                            scaleIn(tween(260, easing = SwiftMotion.EmphasizedDecelerate), initialScale = 0.97f)) togetherWith
+                            fadeOut(tween(140))
+                    }
+                }
+            },
             label = "routeTransition",
             modifier = contentModifier
         ) { route ->

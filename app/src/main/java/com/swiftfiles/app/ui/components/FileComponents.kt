@@ -137,12 +137,18 @@ fun FileThumbnail(
     ) {
         val loaded = bitmap
         if (loaded != null) {
+            val imgAlpha by animateFloatAsState(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 220, easing = SwiftMotion.EmphasizedDecelerate),
+                label = "thumbFade"
+            )
             Image(
                 bitmap = loaded.asImageBitmap(),
                 contentDescription = item.name,
                 contentScale = if (item.isApk) ContentScale.Fit else ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
+                    .graphicsLayer { alpha = imgAlpha }
                     .padding(if (item.isApk) 4.dp else 0.dp)
             )
             if (item.isVideo) {
@@ -172,7 +178,6 @@ fun FileThumbnail(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FileListRow(
     item: FileItem,
@@ -187,11 +192,13 @@ fun FileListRow(
     val bgColor by animateColorAsState(
         targetValue = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
         else MaterialTheme.colorScheme.surfaceContainerLow,
+        animationSpec = tween(SwiftMotion.DurationShort),
         label = "rowBg"
     )
     val borderColor by animateColorAsState(
         targetValue = if (isSelected) MaterialTheme.colorScheme.primary
-        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
+        animationSpec = tween(SwiftMotion.DurationShort),
         label = "rowBorder"
     )
 
@@ -201,7 +208,7 @@ fun FileListRow(
             .clip(RoundedCornerShape(18.dp))
             .background(bgColor)
             .border(1.dp, borderColor, RoundedCornerShape(18.dp))
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            .expressiveCombinedClickable(onClick = onClick, onLongClick = onLongClick),
         color = Color.Transparent
     ) {
         Row(
@@ -210,12 +217,17 @@ fun FileListRow(
         ) {
             Box {
                 FileThumbnail(item = item, thumbLoader = thumbLoader, size = 46.dp, cornerRadius = 14.dp)
-                if (isSelected) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = isSelected,
+                    enter = scaleIn(SwiftMotion.BouncySpring, initialScale = 0.5f) + fadeIn(tween(120)),
+                    exit = scaleOut(tween(120), targetScale = 0.5f) + fadeOut(tween(100)),
+                    modifier = Modifier.matchParentSize()
+                ) {
                     Box(
                         modifier = Modifier
-                            .matchParentSize()
+                            .fillMaxSize()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)),
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.88f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -267,7 +279,7 @@ fun FileListRow(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            if (!selectionMode) {
+            AnimatedVisibility(visible = !selectionMode, enter = fadeIn(), exit = fadeOut()) {
                 IconButton(onClick = onMoreClick, modifier = Modifier.size(36.dp)) {
                     Icon(
                         imageVector = Icons.Rounded.MoreVert,
@@ -281,7 +293,6 @@ fun FileListRow(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FileGridCard(
     item: FileItem,
@@ -291,29 +302,31 @@ fun FileGridCard(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val scale by animateFloatAsState(
-        targetValue = if (isSelected) 0.96f else 1f,
-        animationSpec = spring(dampingRatio = 0.7f),
+    val selectedScale by animateFloatAsState(
+        targetValue = if (isSelected) 0.955f else 1f,
+        animationSpec = SwiftMotion.SnappySpring,
         label = "gridScale"
     )
     val bgColor by animateColorAsState(
         targetValue = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
         else MaterialTheme.colorScheme.surfaceContainerLow,
+        animationSpec = tween(SwiftMotion.DurationShort),
         label = "gridBg"
     )
     val borderColor by animateColorAsState(
         targetValue = if (isSelected) MaterialTheme.colorScheme.primary
-        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
+        animationSpec = tween(SwiftMotion.DurationShort),
         label = "gridBorder"
     )
 
     Surface(
         modifier = modifier
-            .scale(scale)
+            .scale(selectedScale)
             .clip(RoundedCornerShape(20.dp))
             .background(bgColor)
             .border(1.dp, borderColor, RoundedCornerShape(20.dp))
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            .expressiveCombinedClickable(scaleDown = 0.95f, onClick = onClick, onLongClick = onLongClick),
         color = Color.Transparent
     ) {
         Column(
@@ -344,14 +357,19 @@ fun FileGridCard(
                             .size(16.dp)
                     )
                 }
-                if (isSelected) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = isSelected,
+                    enter = scaleIn(SwiftMotion.BouncySpring, initialScale = 0.4f) + fadeIn(tween(120)),
+                    exit = scaleOut(tween(120), targetScale = 0.4f) + fadeOut(tween(100)),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.CheckCircle,
                         contentDescription = "Selected",
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(6.dp)
                             .size(22.dp)
                             .background(MaterialTheme.colorScheme.surface, CircleShape)
                     )
@@ -389,15 +407,38 @@ fun StorageArcGauge(
     modifier: Modifier = Modifier
 ) {
     val catColors = LocalCategoryColors.current
-    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.85f)
     val primaryColor = MaterialTheme.colorScheme.primary
+    var revealed by remember { mutableStateOf(false) }
+    LaunchedEffect(usedFraction) {
+        if (usedFraction > 0f) revealed = true
+    }
+    val targetFraction = if (revealed) usedFraction.coerceIn(0f, 1f) else 0f
     val animatedFraction by animateFloatAsState(
-        targetValue = usedFraction.coerceIn(0f, 1f),
-        animationSpec = spring(stiffness = 120f),
+        targetValue = targetFraction,
+        animationSpec = tween(durationMillis = 720, easing = SwiftMotion.EmphasizedDecelerate),
         label = "arcProgress"
     )
+    val animatedPercent by animateIntAsState(
+        targetValue = (targetFraction * 100).toInt(),
+        animationSpec = tween(durationMillis = 680, easing = SwiftMotion.EmphasizedDecelerate),
+        label = "arcPercent"
+    )
 
-    Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
+    Box(
+        modifier = modifier
+            .size(size)
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(
+                        primaryColor.copy(alpha = 0.14f),
+                        Color.Transparent
+                    )
+                ),
+                CircleShape
+            ),
+        contentAlignment = Alignment.Center
+    ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val strokePx = strokeWidth.toPx()
             val arcSize = Size(this.size.width - strokePx, this.size.height - strokePx)
@@ -429,7 +470,7 @@ fun StorageArcGauge(
                         drawArc(
                             color = catColors.forCategory(seg.category),
                             startAngle = currentStart,
-                            sweepAngle = (segSweep - 1f).coerceAtLeast(1f),
+                            sweepAngle = (segSweep - 1.2f).coerceAtLeast(1f),
                             useCenter = false,
                             topLeft = topLeft,
                             size = arcSize,
@@ -456,7 +497,7 @@ fun StorageArcGauge(
 
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                text = "${(animatedFraction * 100).toInt()}%",
+                text = "$animatedPercent%",
                 style = MaterialTheme.typography.headlineSmall.copy(
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold
@@ -474,6 +515,52 @@ fun StorageArcGauge(
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                     color = MaterialTheme.colorScheme.primary
                 )
+            }
+        }
+    }
+}
+
+@Composable
+fun SkeletonFileList(count: Int = 7, modifier: Modifier = Modifier) {
+    val brush = rememberShimmerBrush()
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        repeat(count) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(brush)
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(if (it % 2 == 0) 0.62f else 0.48f)
+                            .height(14.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(brush)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.32f)
+                            .height(10.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(brush)
+                    )
+                }
             }
         }
     }
@@ -524,6 +611,14 @@ fun EmptyStateView(
             textAlign = TextAlign.Center
         )
         if (actionLabel != null && onAction != null) {
+            Spacer(Modifier.height(18.dp))
+            androidx.compose.material3.FilledTonalButton(onClick = onAction) {
+                Text(actionLabel)
+            }
+        }
+    }
+}
+if (actionLabel != null && onAction != null) {
             Spacer(Modifier.height(18.dp))
             androidx.compose.material3.FilledTonalButton(onClick = onAction) {
                 Text(actionLabel)

@@ -2,11 +2,20 @@ package com.swiftfiles.app.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.LaunchedEffect
+import com.swiftfiles.app.ui.components.SkeletonFileList
+import com.swiftfiles.app.ui.theme.SwiftMotion
+import com.swiftfiles.app.ui.theme.expressiveClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -198,8 +207,8 @@ fun BrowserScreen(
         // Inline Search Input
         AnimatedVisibility(
             visible = searchVisible && !selectionMode,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut()
+            enter = expandVertically(tween(220, easing = SwiftMotion.EmphasizedDecelerate)) + fadeIn(tween(180)),
+            exit = shrinkVertically(tween(180, easing = SwiftMotion.EmphasizedAccelerate)) + fadeOut(tween(120))
         ) {
             OutlinedTextField(
                 value = searchQuery,
@@ -225,6 +234,9 @@ fun BrowserScreen(
         if (!currentPath.isNullOrEmpty() && !rootPath.isNullOrEmpty() && !isSafMode) {
             val segments = buildBreadcrumbs(rootPath, currentPath)
             val scrollState = rememberScrollState()
+            LaunchedEffect(currentPath) {
+                scrollState.animateScrollTo(scrollState.maxValue, tween(280, easing = SwiftMotion.EmphasizedDecelerate))
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -308,7 +320,11 @@ fun BrowserScreen(
         }
 
         // Clipboard Paste Bar
-        AnimatedVisibility(visible = clipboardCount > 0 && !selectionMode && currentPath != null && !isSafMode) {
+        AnimatedVisibility(
+            visible = clipboardCount > 0 && !selectionMode && currentPath != null && !isSafMode,
+            enter = expandVertically(tween(220, easing = SwiftMotion.EmphasizedDecelerate)) + fadeIn(tween(180)),
+            exit = shrinkVertically(tween(160)) + fadeOut(tween(120))
+        ) {
             Surface(
                 color = MaterialTheme.colorScheme.tertiaryContainer,
                 shape = RoundedCornerShape(18.dp),
@@ -342,9 +358,7 @@ fun BrowserScreen(
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             when {
                 isLoading -> {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
+                    SkeletonFileList(count = 8, modifier = Modifier.fillMaxSize())
                 }
                 errorMessage != null -> {
                     EmptyStateView(
@@ -367,7 +381,12 @@ fun BrowserScreen(
                 else -> {
                     AnimatedContent(
                         targetState = gridMode,
-                        transitionSpec = { fadeIn() togetherWith fadeOut() },
+                        transitionSpec = {
+                            (fadeIn(tween(220, easing = SwiftMotion.EmphasizedDecelerate)) +
+                                scaleIn(tween(240, easing = SwiftMotion.EmphasizedDecelerate), initialScale = 0.95f)) togetherWith
+                                (fadeOut(tween(150)) +
+                                    scaleOut(tween(150), targetScale = 0.96f))
+                        },
                         label = "viewMode"
                     ) { isGrid ->
                         if (isGrid) {
@@ -388,7 +407,8 @@ fun BrowserScreen(
                                         thumbLoader = thumbLoader,
                                         isSelected = key in selectedPaths,
                                         onClick = { onItemClick(item) },
-                                        onLongClick = { onItemLongClick(item) }
+                                        onLongClick = { onItemLongClick(item) },
+                                        modifier = Modifier.animateItem()
                                     )
                                 }
                             }
@@ -410,7 +430,8 @@ fun BrowserScreen(
                                         selectionMode = selectionMode,
                                         onClick = { onItemClick(item) },
                                         onLongClick = { onItemLongClick(item) },
-                                        onMoreClick = { onItemMore(item) }
+                                        onMoreClick = { onItemMore(item) },
+                                        modifier = Modifier.animateItem()
                                     )
                                 }
                             }
@@ -420,10 +441,11 @@ fun BrowserScreen(
             }
 
             // Selection Mode Bottom Action Bar
-            androidx.compose.animation.AnimatedVisibility(
+            AnimatedVisibility(
                 visible = selectionMode,
-                enter = fadeIn(),
-                exit = fadeOut(),
+                enter = slideInVertically(tween(240, easing = SwiftMotion.EmphasizedDecelerate)) { it } +
+                    scaleIn(SwiftMotion.SnappySpring, initialScale = 0.92f) + fadeIn(tween(180)),
+                exit = slideOutVertically(tween(180, easing = SwiftMotion.EmphasizedAccelerate)) { it } + fadeOut(tween(120)),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(horizontal = 16.dp, vertical = 14.dp)
@@ -463,7 +485,7 @@ private fun SelectionBarButton(
     Column(
         modifier = Modifier
             .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
+            .expressiveClickable(hapticOnClick = true, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {

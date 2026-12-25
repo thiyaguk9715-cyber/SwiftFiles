@@ -190,12 +190,20 @@ fun HomeScreen(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .staggeredFadeSlide(index = 0, offsetY = 20f)
+                    .clip(RoundedCornerShape(28.dp))
                     .border(
                         1.dp,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                        Brush.linearGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                MaterialTheme.colorScheme.tertiary.copy(alpha = 0.18f)
+                            )
+                        ),
                         RoundedCornerShape(28.dp)
                     )
-                    .clickable(onClick = onOpenAnalyzer)
+                    .expressiveClickable(scaleDown = 0.98f, hapticOnClick = true, onClick = onOpenAnalyzer)
             ) {
                 Box(
                     modifier = Modifier
@@ -203,8 +211,9 @@ fun HomeScreen(
                         .background(
                             Brush.linearGradient(
                                 listOf(
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f),
-                                    Color.Transparent
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f),
+                                    Color.Transparent,
+                                    MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.12f)
                                 )
                             )
                         )
@@ -216,7 +225,7 @@ fun HomeScreen(
                             totalBytes = totalBytes,
                             usedBytes = usedBytes,
                             segments = storageReport?.categoryStats.orEmpty(),
-                            size = 132.dp,
+                            size = 134.dp,
                             strokeWidth = 14.dp
                         )
                         Spacer(Modifier.width(20.dp))
@@ -228,18 +237,24 @@ fun HomeScreen(
                             )
                             MetricPill("Free", Formatters.formatSize(freeBytes), MaterialTheme.colorScheme.primary)
                             MetricPill("Total", Formatters.formatSize(totalBytes), MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (storageReport != null && storageReport.totalFiles > 0) {
-                                Text(
-                                    text = "${storageReport.totalFiles} files • ${storageReport.totalFolders} folders",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            } else if (isScanning) {
-                                Text(
-                                    text = "Analyzing storage...",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
+                            AnimatedContent(
+                                targetState = when {
+                                    storageReport != null && storageReport.totalFiles > 0 ->
+                                        "${storageReport.totalFiles} files • ${storageReport.totalFolders} folders"
+                                    isScanning -> "Analyzing storage..."
+                                    else -> ""
+                                },
+                                transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(160)) },
+                                label = "storageSummary"
+                            ) { label ->
+                                if (label.isNotEmpty()) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                        color = if (isScanning && storageReport == null) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
@@ -262,10 +277,18 @@ fun HomeScreen(
 
         // Storage Volumes Section
         item {
-            SectionHeader(title = "Storage", actionLabel = "Add folder", onAction = onConnectSafFolder)
+            SectionHeader(
+                title = "Storage",
+                actionLabel = "Add folder",
+                onAction = onConnectSafFolder,
+                modifier = Modifier.staggeredFadeSlide(index = 1, offsetY = 16f)
+            )
         }
         item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.staggeredFadeSlide(index = 2, offsetY = 18f)
+            ) {
                 items(volumes, key = { it.id }) { vol ->
                     VolumeCard(volume = vol, onClick = { onOpenVolume(vol) })
                 }
@@ -276,13 +299,13 @@ fun HomeScreen(
                         modifier = Modifier
                             .width(148.dp)
                             .height(106.dp)
+                            .clip(RoundedCornerShape(22.dp))
                             .border(
                                 1.dp,
                                 MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                                 RoundedCornerShape(22.dp)
                             )
-                            .clip(RoundedCornerShape(22.dp))
-                            .clickable(onClick = onConnectSafFolder)
+                            .expressiveClickable(hapticOnClick = true, onClick = onConnectSafFolder)
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
@@ -314,12 +337,15 @@ fun HomeScreen(
 
         // Categories Grid (2 rows, clean expressive cards)
         item {
-            SectionHeader(title = "Categories")
+            SectionHeader(title = "Categories", modifier = Modifier.staggeredFadeSlide(index = 3, offsetY = 16f))
         }
         item {
             val statsMap = storageReport?.categoryStats?.associateBy { it.category }.orEmpty()
             val cats = FileCategory.dashboardCategories
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.staggeredFadeSlide(index = 4, offsetY = 20f)
+            ) {
                 cats.chunked(2).forEach { rowCats ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -352,11 +378,13 @@ fun HomeScreen(
 
         // Utilities / Smart Tools
         item {
-            SectionHeader(title = "Tools")
+            SectionHeader(title = "Tools", modifier = Modifier.staggeredFadeSlide(index = 5, offsetY = 16f))
         }
         item {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .staggeredFadeSlide(index = 6, offsetY = 20f),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 ToolMiniCard(
@@ -398,13 +426,13 @@ fun HomeScreen(
                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                                 modifier = Modifier
                                     .width(154.dp)
+                                    .clip(RoundedCornerShape(18.dp))
                                     .border(
                                         1.dp,
-                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
                                         RoundedCornerShape(18.dp)
                                     )
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .clickable { onOpenFile(fav) }
+                                    .expressiveClickable(hapticOnClick = true) { onOpenFile(fav) }
                             ) {
                                 Row(
                                     modifier = Modifier.padding(12.dp),
@@ -486,10 +514,11 @@ private fun MetricPill(label: String, value: String, color: Color) {
 private fun SectionHeader(
     title: String,
     actionLabel: String? = null,
-    onAction: (() -> Unit)? = null
+    onAction: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -507,7 +536,7 @@ private fun SectionHeader(
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
-                    .clickable(onClick = onAction)
+                    .expressiveClickable(hapticOnClick = true, onClick = onAction)
                     .padding(horizontal = 8.dp, vertical = 4.dp)
             )
         }
@@ -516,19 +545,24 @@ private fun SectionHeader(
 
 @Composable
 private fun VolumeCard(volume: StorageVolumeInfo, onClick: () -> Unit) {
+    val animatedProgress by animateFloatAsState(
+        targetValue = volume.usedFraction.coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 650, easing = SwiftMotion.EmphasizedDecelerate),
+        label = "volumeBar"
+    )
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier
             .width(216.dp)
             .height(106.dp)
+            .clip(RoundedCornerShape(22.dp))
             .border(
                 1.dp,
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
                 RoundedCornerShape(22.dp)
             )
-            .clip(RoundedCornerShape(22.dp))
-            .clickable(onClick = onClick)
+            .expressiveClickable(hapticOnClick = true, onClick = onClick)
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -569,7 +603,7 @@ private fun VolumeCard(volume: StorageVolumeInfo, onClick: () -> Unit) {
             }
             if (volume.totalBytes > 0) {
                 LinearProgressIndicator(
-                    progress = { volume.usedFraction },
+                    progress = { animatedProgress },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(6.dp)
@@ -599,13 +633,13 @@ private fun CategoryCard(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
             .border(
                 1.dp,
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
                 RoundedCornerShape(20.dp)
             )
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick)
+            .expressiveClickable(hapticOnClick = true, onClick = onClick)
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
@@ -662,13 +696,13 @@ private fun ToolQuickCard(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
             .border(
                 1.dp,
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
                 RoundedCornerShape(20.dp)
             )
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick)
+            .expressiveClickable(hapticOnClick = true, onClick = onClick)
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
@@ -722,13 +756,13 @@ private fun ToolMiniCard(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
             .border(
                 1.dp,
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
                 RoundedCornerShape(20.dp)
             )
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick)
+            .expressiveClickable(hapticOnClick = true, onClick = onClick)
     ) {
         Column(
             modifier = Modifier.padding(14.dp),

@@ -235,14 +235,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun navigateTo(route: AppRoute, clearStack: Boolean = false) {
         val current = _state.value.route
-        if (clearStack) {
-            backStack.clear()
-        } else if (current != route) {
-            backStack.addLast(current)
+        val direction = when {
+            clearStack -> {
+                backStack.clear()
+                NavDirection.TAB
+            }
+            current != route -> {
+                backStack.addLast(current)
+                NavDirection.FORWARD
+            }
+            else -> _state.value.navDirection
         }
         _state.update {
             it.copy(
                 route = route,
+                navDirection = direction,
                 selectedPaths = emptySet(),
                 searchVisible = false,
                 searchQuery = "",
@@ -272,14 +279,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val parent = File(cur.currentPath).parentFile
                 if (parent != null && FileOps.isSameOrSubpath(File(cur.rootPath), parent)) {
                     val next = cur.copy(currentPath = parent.absolutePath, title = parent.name.ifEmpty { "Storage" })
-                    _state.update { it.copy(route = next, selectedPaths = emptySet()) }
+                    _state.update { it.copy(route = next, navDirection = NavDirection.BACK, selectedPaths = emptySet()) }
                     loadRouteContent(next)
                     return true
                 }
             }
         }
         val prev = backStack.removeLastOrNull() ?: return false
-        _state.update { it.copy(route = prev, selectedPaths = emptySet(), searchVisible = false, searchQuery = "") }
+        _state.update {
+            it.copy(
+                route = prev,
+                navDirection = NavDirection.BACK,
+                selectedPaths = emptySet(),
+                searchVisible = false,
+                searchQuery = ""
+            )
+        }
         loadRouteContent(prev)
         return true
     }
@@ -289,7 +304,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val dir = File(path)
         val title = if (dir.canonicalOrRaw() == File(cur.rootPath).canonicalOrRaw()) "Internal Storage" else dir.name
         val next = cur.copy(currentPath = path, title = title)
-        _state.update { it.copy(route = next, selectedPaths = emptySet()) }
+        _state.update { it.copy(route = next, navDirection = NavDirection.BACK, selectedPaths = emptySet()) }
         loadRouteContent(next)
     }
 
