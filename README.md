@@ -1,39 +1,35 @@
 # SwiftFiles
 
-Minimalist, fast, and lightweight Android file manager built with **zero external dependencies** (pure Android SDK, Java 17, Android 8.0+ / API 26–35).
+Modern, private, ad-free Android file manager rebuilt with **Kotlin, Jetpack Compose, and Material 3** (`com.swiftfiles.app`, Android 8.0+ / API 26–35).
+
+## Highlights
+- **Material 3 & Material You**: Dynamic wallpaper colors on Android 12+, smooth animations, expressive rounded cards, and **Light / Dark / System / True AMOLED** (`#000000`) themes.
+- **Optimized for Nothing Phone (3a)**: Edge-to-edge layout with punch-hole insets, true OLED black mode, predictive back gesture support, crisp monospaced metrics, and adaptive + monochrome themed home-screen icon.
+- **100% Offline & Private**: Zero `INTERNET` permission, zero ads, zero subscriptions, zero trackers or analytics.
 
 ## Features
-- **Minimalist UI**: Clean List & Grid views (`GridView` ViewHolder recycling for smooth scrolling on large folders)
-- **Light & Dark Themes**: Instant theme switching with persistence
-- **Breadcrumb Navigation**: Tap any path segment to jump straight back
-- **Full Storage Access**: `MANAGE_EXTERNAL_STORAGE` on Android 11+ (with legacy permissions for Android 8–10)
-- **Storage Analyzer**: Total/used/free disk bar, category breakdown by size & count, and top largest files
-- **Multi-Select Batch Operations**: Long-press to select multiple files/folders for Copy, Move, Compress to ZIP, Share, or Delete
-- **Sorting & Filtering**: Sort by Name (A–Z / Z–A), Date (Newest / Oldest), Size (Largest / Smallest), or Type; inline search & category chips (`Images`, `Videos`, `Audio`, `Docs`, `Archives`, `APKs`)
-- **Built-in Preview & Details**: Image preview, monospace text/code viewer (up to 200 KB with copy), and async folder size calculation
-- **ZIP Support**: Compress single/multiple items to `.zip` and extract archives with Zip-Slip path traversal protection
-- **Recycle Bin (Trash)**: Safe delete with original path metadata, Restore, Delete Permanently, and Empty Trash
-- **Thumbnails**: Lightweight async LRU cache for image and video thumbnails
-- **Private & Offline**: Zero internet permission, zero analytics, zero tracking
+- **Storage Dashboard**: Animated segmented arc gauge showing used/free space, file & folder counts, volume switcher, favorites shelf, and recent files.
+- **Internal, Removable & SAF Storage**: Browse internal storage, auto-detected SD/USB volumes, and user-connected folders via Android's Storage Access Framework (`OPEN_DOCUMENT_TREE`).
+- **Categories & Smart Views**: Images, Videos, Audio, Documents, Downloads, APKs, Archives, Recents, and Favorites.
+- **Full File Operations**: Search, sort (Name, Date, Size, Type, Folders first, Hidden files), Grid/List views, breadcrumbs, multi-select batch actions, copy, move, rename, share, create folder/file, and paste bar.
+- **Recycle Bin (`.SwiftFilesTrash`)**: Backward-compatible soft delete with original path metadata, Restore, Restore All, Delete Permanently (confirmed), and Empty Bin (confirmed).
+- **Built-in Utilities**:
+  - **Storage Analyzer** with category breakdown bars and largest files list
+  - **Large File Finder** (`≥ 5 / 10 / 50 / 100 / 500 MB`)
+  - **Duplicate File Finder** (fast 3-phase size → prefix SHA-256 → full SHA-256 verification; moves selected duplicates to Recycle Bin only after confirmation)
+  - **ZIP Support**: Create `.zip`, preview contents before extracting, and extract with Zip-Slip protection
+  - **APK Inspector**: Displays app name, package ID, version, and SDK targets
+- **Built-in Viewers & Players**:
+  - Pinch-to-zoom & pan **Image Viewer** (with rotation and next/prev navigation)
+  - Native `PdfRenderer` **PDF Viewer**
+  - Monospace **Text / Code Viewer** (line numbers toggle & copy)
+  - Built-in **Audio Player** (seek, ±10s skip, next/prev, playback speed)
+  - Full-screen **Video Player** (seek, ±10s skip, external player fallback)
 
-## Project Structure
-- `MainActivity.java` — Main minimalist UI, navigation, selection mode, clipboard, list/grid adapter
-- `AppTheme.java` — Light/Dark palette tokens and drawable helpers
-- `FileItem.java` — File metadata, MIME/category detection, size/date formatting
-- `FileOps.java` — Safe recursive copy, move, delete, unique naming, folder size calculation
-- `TrashManager.java` — Built-in Recycle Bin with JSON index & instant move
-- `ZipUtil.java` — ZIP compression & extraction with Zip-Slip protection
-- `StorageAnalyzer.java` — `StatFs` disk usage + category breakdown + largest files scan
-- `ThumbLoader.java` — Async LRU bitmap thumbnail loader
-- `FileDialogs.java` — Details, image/text preview, storage analyzer, and Recycle Bin dialogs
-- `AppFileProvider.java` — Zero-dependency `ContentProvider` for opening/sharing files securely on Android 7+
-
-## Build APK
-### GitHub Actions (recommended)
-Push to `main` → open **Actions > Build SwiftFiles APK** → download **`SwiftFiles-debug-apk`** → unzip and install `app-debug.apk`.
-
-### Local Build
+## Build & Verify
 ```bash
-gradle --no-daemon assembleDebug
+gradle --no-daemon testDebugUnitTest assembleDebug
 ```
-Output: `app/build/outputs/apk/debug/app-debug.apk`
+Output APK: `app/build/outputs/apk/debug/app-debug.apk`
+
+GitHub Actions automatically runs unit tests and uploads **`SwiftFiles-debug-apk`** as a downloadable artifact.
