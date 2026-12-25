@@ -117,10 +117,13 @@ fun FileThumbnail(
 ) {
     val tint = fileTint(item)
     val supportsThumb = !item.isDirectory && !item.isSaf && (item.isImage || item.isVideo || item.isApk || item.isPdf)
-    var bitmap by remember(item.path, item.lastModified) { mutableStateOf<Bitmap?>(null) }
+    val cacheKey = if (supportsThumb) "${item.path}:${item.lastModified}:220" else ""
+    var bitmap by remember(cacheKey) {
+        mutableStateOf(if (supportsThumb) thumbLoader.getCached(cacheKey) else null)
+    }
 
-    LaunchedEffect(item.path, item.lastModified, supportsThumb) {
-        if (supportsThumb) {
+    LaunchedEffect(cacheKey, supportsThumb) {
+        if (supportsThumb && bitmap == null) {
             bitmap = thumbLoader.loadThumbnail(item, targetSizePx = 220)
         }
     }

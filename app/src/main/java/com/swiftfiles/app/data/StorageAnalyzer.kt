@@ -36,6 +36,12 @@ object StorageAnalyzer {
         var scannedBytes = 0L
         val largeCandidates = mutableListOf<File>()
         val downloadsDir = File(root, "Download")
+        val downloadsPrefix = try {
+            val p = downloadsDir.canonicalPath
+            if (p.endsWith(File.separator)) p else p + File.separator
+        } catch (_: Exception) {
+            downloadsDir.absolutePath.trimEnd(File.separatorChar) + File.separator
+        }
         val stack = ArrayDeque<File>()
         stack.addLast(root)
 
@@ -64,7 +70,7 @@ object StorageAnalyzer {
                     val prev = buckets[cat] ?: (0L to 0)
                     buckets[cat] = (prev.first + len) to (prev.second + 1)
 
-                    if (FileOps.isSameOrSubpath(downloadsDir, child)) {
+                    if (child.absolutePath.startsWith(downloadsPrefix)) {
                         val dlPrev = buckets[FileCategory.DOWNLOADS] ?: (0L to 0)
                         buckets[FileCategory.DOWNLOADS] = (dlPrev.first + len) to (dlPrev.second + 1)
                     }

@@ -139,6 +139,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshPermissionsAndData()
     }
 
+    private var lastRefreshAtMs = 0L
+
     fun refreshPermissionsAndData() {
         val full = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             Environment.isExternalStorageManager()
@@ -154,6 +156,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ContextCompat.checkSelfPermission(appCtx, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
         }
         val safUris = prefs.getSafTreeUris()
+        val prev = _state.value
+        val permsChanged = prev.hasFullAccess != full || prev.hasMediaAccess != media || prev.hasSafAccess != safUris.isNotEmpty()
+        val now = System.currentTimeMillis()
+        if (!permsChanged && now - lastRefreshAtMs < 2000L) {
+            return
+        }
+        lastRefreshAtMs = now
+
         _state.update {
             it.copy(
                 hasFullAccess = full,

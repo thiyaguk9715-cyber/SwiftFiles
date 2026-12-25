@@ -882,7 +882,7 @@ private fun SwiftFilesApp(
         )
     }
 
-    pendingTrashItems?.let { items ->
+    pendingTrashItems?.takeIf { it.isNotEmpty() }?.let { items ->
         val msg = if (items.size == 1) {
             "Move \"${items.first().name}\" to the Recycle Bin? You can restore it anytime."
         } else {
@@ -901,7 +901,7 @@ private fun SwiftFilesApp(
         )
     }
 
-    pendingDeleteDuplicates?.let {
+    if (pendingDeleteDuplicates && state.selectedDuplicatePaths.isNotEmpty()) {
         ConfirmActionDialog(
             title = "Move duplicates to Recycle Bin",
             message = "Move ${state.selectedDuplicatePaths.size} selected duplicate file(s) to the Recycle Bin? Nothing is permanently deleted.",
